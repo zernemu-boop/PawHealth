@@ -1,0 +1,26 @@
+package com.zerlina.pawhealth.ui.screens.dashboard
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.navigation.NavController
+import androidx.navigation.compose.rememberNavController
+
+@Composable
+fun OnboardingScreen3(navController: NavController){
+
+
+    Column(
+        modifier = Modifier.fillMaxSize()
+    ) { }
+
+
+}
+
+@Preview(showBackground = true)
+@Composable
+fun OnboardingScreen3Preview(){
+    OnboardingScreen3(navController= rememberNavController())
+}

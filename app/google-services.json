@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "821406324929",
+    "project_id": "pawhealth-a01c5",
+    "storage_bucket": "pawhealth-a01c5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:821406324929:android:fee5f5c5b0c2e1eff71c40",
+        "android_client_info": {
+          "package_name": "com.zerlina.pawhealth"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD6V-17_TRQDArElnJB3N-wzG5P1t0vl0E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

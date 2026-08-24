@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Paw Health Brand -->
+    <color name="paw_green">#2E7D32</color>
+    <color name="paw_green_light">#81C784</color>
+
+    <!-- Supporting Colors -->
+    <color name="paw_blue">#42A5F5</color>
+    <color name="paw_amber">#FFB300</color>
+
+    <!-- Background -->
+    <color name="paw_background">#F5F5F5</color>
+    <color name="paw_white">#FFFFFF</color>
+
+    <!-- Text -->
+    <color name="paw_text_dark">#18332D</color>
+    <color name="paw_text_muted">#6C817B</color>
+
+</resources>

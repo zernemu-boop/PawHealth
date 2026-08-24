@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.PawHealth"
+        parent="android:style/Theme.Material.Light.NoActionBar">
+
+        <item name="android:fontFamily">sans</item>
+
+        <!-- Paw Health launch background -->
+        <item name="android:windowBackground">
+            @color/paw_background
+        </item>
+
+        <!-- Status bar -->
+        <item name="android:statusBarColor">
+            @color/paw_background
+        </item>
+
+        <item name="android:windowLightStatusBar">
+            true
+        </item>
+
+        <!-- Navigation bar -->
+        <item name="android:navigationBarColor">
+            @color/paw_background
+        </item>
+
+        <item name="android:windowLightNavigationBar">
+            true
+        </item>
+
+    </style>
+
+</resources>

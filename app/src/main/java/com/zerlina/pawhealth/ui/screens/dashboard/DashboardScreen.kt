@@ -1,240 +1,396 @@
 package com.zerlina.pawhealth.ui.screens.dashboard
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import androidx.navigation.compose.rememberNavController
-import com.zerlina.pawhealth.navigation.ROUT_OWNERS
+import coil.compose.AsyncImage
+import com.zerlina.pawhealth.models.Appointment
+import com.zerlina.pawhealth.models.Pet
+import com.zerlina.pawhealth.models.Vaccination
+import com.zerlina.pawhealth.ui.components.PawLoadingIndicator
 import com.zerlina.pawhealth.navigation.ROUT_PETS
 import com.zerlina.pawhealth.navigation.ROUT_SETTINGS
+import com.zerlina.pawhealth.navigation.ROUT_OWNERS
+import com.zerlina.pawhealth.navigation.ROUT_ADD_PET
+import com.zerlina.pawhealth.navigation.ROUT_ADD_OWNER
 import com.zerlina.pawhealth.ui.theme.*
 import com.zerlina.pawhealth.viewmodels.*
 import java.util.Calendar
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     navController: NavController,
     authViewModel: AuthViewModel = viewModel(),
     petViewModel: PetViewModel = viewModel(),
-    ownerViewModel: OwnerViewModel = viewModel(),
     appointmentViewModel: AppointmentViewModel = viewModel(),
-    healthViewModel: HealthViewModel = viewModel()
+    healthViewModel: HealthViewModel = viewModel(),
+    ownerViewModel: OwnerViewModel = viewModel(),
+    notificationViewModel: NotificationViewModel = viewModel()
 ) {
     val currentUser by authViewModel.currentUser.collectAsState()
     val pets by petViewModel.pets.collectAsState()
-    val owners by ownerViewModel.owners.collectAsState()
     val appointments by appointmentViewModel.appointments.collectAsState()
     val vaccinations by healthViewModel.vaccinations.collectAsState()
+    val owners by ownerViewModel.owners.collectAsState()
+    val notifications by notificationViewModel.notifications.collectAsState()
+
+    val isPetLoading by petViewModel.isLoading.collectAsState()
+    val isOwnerLoading by ownerViewModel.isLoading.collectAsState()
+    val isNotificationLoading by notificationViewModel.isLoading.collectAsState()
+    
+    val isRefreshing = isPetLoading || isOwnerLoading || isNotificationLoading
 
     var showContent by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    fun refreshData() {
         petViewModel.fetchPets()
-        ownerViewModel.fetchOwners()
         appointmentViewModel.fetchAppointments()
         healthViewModel.fetchAllVaccinations()
+        ownerViewModel.fetchOwners()
+        currentUser?.uid?.let { notificationViewModel.fetchNotifications(it) }
+    }
+
+    LaunchedEffect(currentUser) {
+        refreshData()
         showContent = true
     }
 
-    val firstName = currentUser?.fullName?.split(" ")?.firstOrNull() ?: "Vet"
-    val dueVaccinations = vaccinations.count {
-        it.status.equals("Pending", ignoreCase = true) ||
-        it.status.equals("Overdue", ignoreCase = true)
-    }
-
+    val firstName = currentUser?.fullName?.split(" ")?.firstOrNull() ?: "Doctor"
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
-        in 5..11 -> "Good Morning"
-        in 12..17 -> "Good Afternoon"
-        else -> "Good Evening"
+        in 5..11 -> "Good Morning,"
+        in 12..17 -> "Good Afternoon,"
+        else -> "Good Evening,"
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            item {
-                Spacer(modifier = Modifier.height(24.dp))
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(text = "$greeting,", fontSize = 15.sp, color = PawMuted)
-                        Text(text = firstName, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onBackground)
+    val dueVaccines = vaccinations.filter { it.status == "Pending" || it.status == "Overdue" }
+    val unreadNotifications = notifications.count { !it.isRead }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        com.zerlina.pawhealth.ui.components.CollectiveLogo(size = 28.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = "Paw Health", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                     }
-                    IconButton(
-                        onClick = { navController.navigate(ROUT_SETTINGS) },
-                        modifier = Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).shadow(2.dp, CircleShape)
+                },
+                actions = {
+                    IconButton(onClick = { refreshData() }) {
+                        Icon(Icons.Default.Refresh, "Refresh", modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = { navController.navigate("notifications") }) {
+                        BadgedBox(badge = { if (unreadNotifications > 0) Badge() }) {
+                            Icon(Icons.Default.Notifications, "Notifications", modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    IconButton(onClick = { navController.navigate(ROUT_SETTINGS) }) {
+                        Box(
+                            modifier = Modifier.size(28.dp).clip(CircleShape).background(PawLightGreen),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (currentUser?.profileImageUrl?.isNotEmpty() == true) {
+                                AsyncImage(
+                                    model = currentUser?.profileImageUrl,
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Icon(Icons.Default.Person, "Settings", tint = PawGreen, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                },
+                windowInsets = WindowInsets(0, 0, 0, 0)
+            )
+        },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { navController.navigate(ROUT_PETS) },
+                containerColor = PawGreen,
+                contentColor = Color.White,
+                shape = CircleShape,
+                modifier = Modifier.size(56.dp)
+            ) {
+                Icon(Icons.Default.Add, "Add")
+            }
+        }
+    ) { paddingValues ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            PullToRefreshBox(
+                isRefreshing = isRefreshing,
+                onRefresh = { refreshData() },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    com.zerlina.pawhealth.ui.components.BubbleBackground()
+                    
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Settings, contentDescription = null, tint = PawGreen)
+                        item {
+                            AnimatedVisibility(visible = showContent, enter = fadeIn() + slideInVertically()) {
+                                Column {
+                                    Text(text = greeting, fontSize = 14.sp, color = PawMuted)
+                                    Text(text = "Dr. $firstName", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                                    Text(text = "Here's what's happening today.", fontSize = 12.sp, color = PawMuted)
+                                }
+                            }
+                        }
+
+                        item {
+                            Text(text = "Quick Statistics", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        item {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                StatCard(title = "Pets", value = pets.size.toString(), icon = Icons.Default.Pets, color = PawGreen, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_PETS) }
+                                StatCard(title = "Owners", value = owners.size.toString(), icon = Icons.Default.People, color = PawBlue, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_OWNERS) }
+                            }
+                        }
+
+                        item {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                StatCard(title = "Vaccines Due", value = dueVaccines.size.toString(), icon = Icons.Default.Vaccines, color = PawAmber, modifier = Modifier.weight(1f)) { 
+                                    navController.navigate(ROUT_PETS) 
+                                }
+                                StatCard(title = "Appointments", value = appointments.size.toString(), icon = Icons.Default.CalendarMonth, color = PawPurple, modifier = Modifier.weight(1f)) { navController.navigate("appointments") }
+                            }
+                        }
+
+                        item {
+                            Text(text = "Quick Actions", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    QuickActionCard(title = "Add Pet", icon = Icons.Default.AddCircle, color = PawGreen, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_ADD_PET) }
+                                    QuickActionCard(title = "Add Owner", icon = Icons.Default.PersonAdd, color = PawBlue, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_ADD_OWNER) }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    QuickActionCard(title = "Vaccinations", icon = Icons.Default.Vaccines, color = PawAmber, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_PETS) }
+                                    QuickActionCard(title = "Appointments", icon = Icons.Default.CalendarToday, color = PawPurple, modifier = Modifier.weight(1f)) { navController.navigate("appointments") }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    QuickActionCard(title = "Medical Records", icon = Icons.Default.Description, color = PawCyan, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_PETS) }
+                                    QuickActionCard(title = "View Pets", icon = Icons.Default.Pets, color = PawGreen, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_PETS) }
+                                }
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    QuickActionCard(title = "View Owners", icon = Icons.Default.People, color = PawBlue, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_OWNERS) }
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+
+                        item {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(text = "Today's Appointments", fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                                Text(text = "View all", fontSize = 12.sp, color = PawGreen, modifier = Modifier.clickable { navController.navigate("appointments") })
+                            }
+                        }
+
+                        if (appointments.isEmpty()) {
+                            item { EmptyStateCard("No appointments scheduled today.") }
+                        } else {
+                            items(appointments.take(3)) { appt ->
+                                AppointmentCard(appt) { navController.navigate("appointments") }
+                            }
+                        }
+
+                        item {
+                            Text(text = "Vaccinations Due", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        if (dueVaccines.isEmpty()) {
+                            item { EmptyStateCard("All vaccinations are up to date.") }
+                        } else {
+                            items(dueVaccines.take(3)) { vaccine ->
+                                VaccineDueCard(vaccine) {
+                                    navController.navigate("vaccinations/${vaccine.petId}")
+                                }
+                            }
+                        }
+
+                        item {
+                            Text(text = "Recent Activity", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
+
+                        val recentVaccinations = vaccinations.sortedByDescending { it.dateAdministered }.take(3)
+                        if (recentVaccinations.isEmpty()) {
+                            item { EmptyStateCard("No recent activity recorded.") }
+                        } else {
+                            items(recentVaccinations) { activity ->
+                                RecentActivityCard(activity)
+                            }
+                        }
+
+                        item {
+                            Spacer(modifier = Modifier.height(80.dp))
+                        }
                     }
                 }
             }
-
-            // CLINIC ACTIVITY GRAPH (Decorative Complexity)
-            item {
-                AnimatedVisibility(visible = showContent, enter = fadeIn(tween(800)) + slideInVertically(initialOffsetY = { 20 })) {
-                    ClinicActivityCard()
-                }
+            
+            if (isRefreshing && !showContent) {
+                PawLoadingIndicator(message = "Fetching clinic data...")
             }
-
-            item { Text(text = "Clinic Statistics", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground) }
-
-            // PREMIUM STATS GRID
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PremiumLayeredStatCard(title = "Total Patients", value = pets.size.toString(), icon = Icons.Default.Pets, color = PawGreen, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_PETS) }
-                        PremiumLayeredStatCard(title = "Total Owners", value = owners.size.toString(), icon = Icons.Default.Person, color = PawBlue, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_OWNERS) }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        PremiumLayeredStatCard(title = "Due Vaccinations", value = dueVaccinations.toString(), icon = Icons.Default.Vaccines, color = PawAmber, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_PETS) }
-                        PremiumLayeredStatCard(title = "Total Appointments", value = appointments.size.toString(), icon = Icons.Default.CalendarMonth, color = Color(0xFF7B4FA3), modifier = Modifier.weight(1f)) { navController.navigate("appointments") }
-                    }
-                }
-            }
-
-            item { Text(text = "Upcoming Schedule", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground) }
-
-            if (appointments.isEmpty()) {
-                item { PremiumEmptyState() }
-            } else {
-                items(appointments.take(3).size) { index ->
-                    PremiumAppointmentItemRestored(appointments[index])
-                }
-            }
-
-            item { Spacer(modifier = Modifier.height(30.dp)) }
         }
     }
 }
 
 @Composable
-fun ClinicActivityCard() {
+fun QuickActionCard(title: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.height(60.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.15f), contentColor = color)
+    ) {
+        Row(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+            Icon(icon, null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun RecentActivityCard(vaccination: Vaccination) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+    ) {
+        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.History, null, tint = PawMuted, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(text = "Vaccination Recorded: ${vaccination.name}", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(text = "Status: ${vaccination.status} • ${vaccination.dateAdministered}", fontSize = 11.sp, color = PawMuted)
+            }
+        }
+    }
+}
+
+@Composable
+fun StatCard(title: String, value: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Card(
+        modifier = modifier.height(100.dp).clickable { onClick() },
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.1f))
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.Center) {
+            Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
+            Text(text = value, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = color)
+            Text(text = title, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PawText)
+        }
+    }
+}
+
+@Composable
+fun AppointmentCard(appt: Appointment, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(PawGreen))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(text = "Clinic Activity", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(modifier = Modifier.weight(1f))
-                Text(text = "Last 7 Days", fontSize = 11.sp, color = PawMuted)
-            }
-            
-            Spacer(modifier = Modifier.height(16.dp))
-            
-            // ACTIVITY GRAPH
-            Canvas(modifier = Modifier.fillMaxWidth().height(80.dp)) {
-                val path = Path().apply {
-                    moveTo(0f, size.height * 0.8f)
-                    quadraticBezierTo(size.width * 0.2f, size.height * 0.2f, size.width * 0.4f, size.height * 0.6f)
-                    quadraticBezierTo(size.width * 0.6f, size.height * 0.9f, size.width * 0.8f, size.height * 0.3f)
-                    lineTo(size.width, size.height * 0.5f)
-                }
-                drawPath(path = path, color = PawGreen, style = Stroke(width = 3.dp.toPx()))
-                
-                // Dots on the line
-                drawCircle(color = PawGreen, radius = 4.dp.toPx(), center = Offset(size.width * 0.4f, size.height * 0.6f))
-                drawCircle(color = PawGreen, radius = 4.dp.toPx(), center = Offset(size.width * 0.8f, size.height * 0.3f))
-            }
-        }
-    }
-}
-
-@Composable
-fun PremiumLayeredStatCard(title: String, value: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
-    Card(
-        modifier = modifier.height(150.dp).clickable { onClick() },
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.08f)),
-        elevation = CardDefaults.cardElevation(0.dp)
-    ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // LAYERED BACKGROUND DECORATION
-            Box(modifier = Modifier.size(80.dp).align(Alignment.BottomEnd).offset(x = 20.dp, y = 20.dp).alpha(0.1f).background(color, CircleShape))
-            
-            Column(modifier = Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Box(modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-                    Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(24.dp))
-                }
-                Column {
-                    Text(text = value, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = color)
-                    Text(text = title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun PremiumAppointmentItemRestored(appt: com.zerlina.pawhealth.models.Appointment) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(3.dp)
-    ) {
-        Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(52.dp).clip(CircleShape).background(PawLightGreen), contentAlignment = Alignment.Center) {
-                Icon(imageVector = Icons.Default.AccessTime, contentDescription = null, tint = PawGreen)
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(48.dp).clip(CircleShape).background(PawLightGreen), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.AccessTime, null, tint = PawGreen)
             }
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(text = appt.petName, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-                Text(text = "${appt.date} at ${appt.time}", fontSize = 13.sp, color = PawMuted)
+                Text(text = appt.petName, fontWeight = FontWeight.Bold)
+                Text(text = appt.reason, fontSize = 12.sp, color = PawMuted)
+                Text(text = appt.time, fontSize = 11.sp, color = PawGreen, fontWeight = FontWeight.Bold)
             }
-            Box(modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(PawLightAmber).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                Text(text = appt.status, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PawAmber)
-            }
+            StatusBadge(appt.status)
         }
     }
 }
 
 @Composable
-fun PremiumEmptyState() {
+fun VaccineDueCard(vaccine: Vaccination, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(48.dp).clip(CircleShape).background(PawLightAmber), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Vaccines, null, tint = PawAmber)
+            }
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = vaccine.name, fontWeight = FontWeight.Bold)
+                Text(text = "For Pet ID: ${vaccine.petId}", fontSize = 11.sp, color = PawMuted)
+                Text(text = "Due: ${vaccine.dueDate}", fontSize = 12.sp, color = PawAmber, fontWeight = FontWeight.Bold)
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = PawMuted)
+        }
+    }
+}
+
+@Composable
+fun StatusBadge(status: String) {
+    val color = when (status) {
+        "Confirmed" -> PawGreen
+        "Pending" -> PawAmber
+        "Cancelled" -> PawRed
+        else -> PawBlue
+    }
+    Box(
+        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.15f)).padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text(text = status, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = color)
+    }
+}
+
+@Composable
+fun EmptyStateCard(message: String) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(1.dp)
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
     ) {
-        Column(modifier = Modifier.padding(30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(imageVector = Icons.Default.EventBusy, contentDescription = null, tint = PawMuted, modifier = Modifier.size(45.dp).alpha(0.3f))
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(text = "No appointments today", color = PawMuted, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-        }
+        Text(text = message, modifier = Modifier.padding(20.dp), fontSize = 13.sp, color = PawMuted)
     }
 }

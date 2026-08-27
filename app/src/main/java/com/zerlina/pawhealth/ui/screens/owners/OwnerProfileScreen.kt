@@ -27,6 +27,7 @@ import androidx.navigation.NavController
 import com.google.firebase.database.FirebaseDatabase
 import com.zerlina.pawhealth.models.Pet
 import com.zerlina.pawhealth.models.User
+import com.zerlina.pawhealth.ui.components.PawLoadingIndicator
 import com.zerlina.pawhealth.ui.screens.pets.PremiumPetCard
 import com.zerlina.pawhealth.ui.theme.*
 import com.zerlina.pawhealth.viewmodels.PetViewModel
@@ -93,7 +94,7 @@ fun OwnerProfileScreen(
     ) { paddingValues ->
         Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
             if (isLoading && owner == null) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = PawGreen)
+                PawLoadingIndicator(message = "Loading profile...")
             } else if (owner != null) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),

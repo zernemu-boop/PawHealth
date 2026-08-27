@@ -9,7 +9,9 @@ data class Appointment(
     val date: String = "",
     val time: String = "",
     val reason: String = "",
-    val status: String = "Scheduled" // "Scheduled", "Completed", "Cancelled"
+    val status: String = "Scheduled", // "Scheduled", "Confirmed", "Completed", "Cancelled", "Rescheduled"
+    val vetName: String = "",
+    val notes: String = ""
 ) {
     fun toMap(): Map<String, Any?> {
         return mapOf(
@@ -21,7 +23,9 @@ data class Appointment(
             "date" to date,
             "time" to time,
             "reason" to reason,
-            "status" to status
+            "status" to status,
+            "vetName" to vetName,
+            "notes" to notes
         )
     }
 }

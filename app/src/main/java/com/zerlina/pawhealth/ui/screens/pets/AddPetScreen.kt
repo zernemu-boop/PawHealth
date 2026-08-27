@@ -55,6 +55,7 @@ fun AddPetScreen(
     val context = LocalContext.current
     val isLoading by viewModel.isLoading.collectAsState()
     val owners by ownerViewModel.owners.collectAsState()
+    val vets by ownerViewModel.vets.collectAsState()
     val currentUser by authViewModel.currentUser.collectAsState()
 
     var petName by remember { mutableStateOf("") }
@@ -65,6 +66,7 @@ fun AddPetScreen(
     var weight by remember { mutableStateOf("") }
     var selectedGender by remember { mutableStateOf("") }
     var selectedOwner by remember { mutableStateOf<com.zerlina.pawhealth.models.User?>(null) }
+    var healthStatus by remember { mutableStateOf("Status pending") }
     var vetName by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 
@@ -73,11 +75,13 @@ fun AddPetScreen(
     var breedExpanded by remember { mutableStateOf(false) }
     var genderExpanded by remember { mutableStateOf(false) }
     var ownerExpanded by remember { mutableStateOf(false) }
+    var healthExpanded by remember { mutableStateOf(false) }
+    var vetExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(currentUser, owners, preSelectedOwnerId) {
+    LaunchedEffect(currentUser, owners, vets, preSelectedOwnerId) {
         if (currentUser?.role?.equals("owner", true) == true) {
             selectedOwner = currentUser
-            vetName = ""
+            if (vets.isEmpty()) ownerViewModel.fetchVets()
         } else {
             if (owners.isEmpty()) ownerViewModel.fetchOwners()
             if (preSelectedOwnerId != null && owners.isNotEmpty()) {
@@ -130,7 +134,7 @@ fun AddPetScreen(
                     AsyncImage(model = selectedImageUri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        SpeciesIcon(species = selectedSpecies.ifBlank { "Other" }, fontSize = 48.sp)
+                        SpeciesIcon(species = selectedSpecies.ifBlank { "Other" }, size = 64.dp)
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(text = "Add Photo", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PawGreen)
                     }
@@ -247,6 +251,38 @@ fun AddPetScreen(
                         }
                     }
                 }
+
+                // Health Status (Only for Vets)
+                if (currentUser?.role?.lowercase() == "vet") {
+                    ExposedDropdownMenuBox(
+                        expanded = healthExpanded,
+                        onExpandedChange = { healthExpanded = !healthExpanded }
+                    ) {
+                        PremiumTextField(
+                            value = healthStatus,
+                            onValueChange = {},
+                            label = "Initial Health Status",
+                            placeholder = "Select status",
+                            readOnly = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(healthExpanded) },
+                            modifier = Modifier.menuAnchor()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = healthExpanded,
+                            onDismissRequest = { healthExpanded = false }
+                        ) {
+                            listOf("Healthy", "Recovering", "Needs attention", "Critical", "Status pending").forEach { status ->
+                                DropdownMenuItem(
+                                    text = { Text(status) },
+                                    onClick = {
+                                        healthStatus = status
+                                        healthExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             PremiumFormSection(title = "Ownership & Vet") {
@@ -263,6 +299,52 @@ fun AddPetScreen(
                         fontSize = 10.sp,
                         color = PawMuted
                     )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Vet Dropdown for Owners
+                    ExposedDropdownMenuBox(
+                        expanded = vetExpanded,
+                        onExpandedChange = { vetExpanded = !vetExpanded }
+                    ) {
+                        PremiumTextField(
+                            value = vetName,
+                            onValueChange = {},
+                            label = "Assigned Veterinarian",
+                            placeholder = "Select Primary Vet",
+                            readOnly = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(vetExpanded) },
+                            modifier = Modifier.menuAnchor()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = vetExpanded,
+                            onDismissRequest = { vetExpanded = false }
+                        ) {
+                            vets.forEach { vet ->
+                                val vetFirstName = vet.fullName.split(" ").firstOrNull() ?: "Doctor"
+                                val displayName = "Dr. $vetFirstName"
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(text = displayName, fontWeight = FontWeight.Bold)
+                                            if (vet.specialization.isNotBlank()) {
+                                                Text(
+                                                    text = vet.specialization,
+                                                    fontSize = 11.sp,
+                                                    color = PawGreen
+                                                )
+                                            }
+                                        }
+                                    },
+                                    onClick = {
+                                        vetName = displayName
+                                        vetExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+
                 } else {
                     ExposedDropdownMenuBox(
                         expanded = ownerExpanded,
@@ -336,6 +418,7 @@ fun AddPetScreen(
                         age = age,
                         weight = weight,
                         gender = selectedGender,
+                        healthStatus = healthStatus,
                         ownerId = selectedOwner!!.uid,
                         ownerName = selectedOwner!!.fullName,
                         vetName = vetName,

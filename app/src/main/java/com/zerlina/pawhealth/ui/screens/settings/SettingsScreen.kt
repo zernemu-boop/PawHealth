@@ -16,16 +16,21 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import coil.compose.AsyncImage
 import com.zerlina.pawhealth.ui.theme.*
 import com.zerlina.pawhealth.viewmodels.AuthViewModel
 import com.zerlina.pawhealth.viewmodels.ThemeViewModel
 import androidx.compose.ui.platform.LocalContext
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -42,6 +47,33 @@ fun SettingsScreen(
     var editUsername by remember { mutableStateOf("") }
     var editPhone by remember { mutableStateOf("") }
     var editAddress by remember { mutableStateOf("") }
+    var editSpecialization by remember { mutableStateOf("") }
+    var specializationExpanded by remember { mutableStateOf(false) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
+
+    val specialties = listOf(
+        "General Practice",
+        "Internal Medicine",
+        "Surgery",
+        "Dermatology",
+        "Dentistry",
+        "Cardiology",
+        "Neurology",
+        "Ophthalmology",
+        "Emergency & Critical Care",
+        "Exotic Animal Medicine",
+        "Avian Medicine",
+        "Reptile & Amphibian Medicine",
+        "Small Mammal Medicine (Rabbits, Guinea Pigs, Ferrets, etc.)",
+        "Wildlife & Zoological Medicine",
+        "Anesthesiology",
+        "Radiology",
+        "Behavior"
+    )
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        uri?.let { authViewModel.uploadProfileImage(it, context) }
+    }
 
     LaunchedEffect(currentUser) {
         currentUser?.let {
@@ -49,6 +81,7 @@ fun SettingsScreen(
             editUsername = it.username
             editPhone = it.phoneNumber
             editAddress = it.address
+            editSpecialization = it.specialization
         }
     }
 
@@ -83,8 +116,34 @@ fun SettingsScreen(
             ) {
                 Column(modifier = Modifier.padding(20.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(60.dp).clip(CircleShape).background(PawLightGreen), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Default.Person, null, tint = PawGreen, modifier = Modifier.size(32.dp))
+                        Box(
+                            Modifier
+                                .size(70.dp)
+                                .clip(CircleShape)
+                                .background(PawLightGreen)
+                                .clickable { imagePickerLauncher.launch("image/*") },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (currentUser?.profileImageUrl?.isNotEmpty() == true) {
+                                AsyncImage(
+                                    model = currentUser?.profileImageUrl,
+                                    contentDescription = "Profile Image",
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Icon(Icons.Default.Person, null, tint = PawGreen, modifier = Modifier.size(32.dp))
+                            }
+                            
+                            // Edit overlay
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.2f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.PhotoCamera, null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
                         }
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
@@ -109,10 +168,45 @@ fun SettingsScreen(
                         OutlinedTextField(editPhone, { editPhone = it }, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(editAddress, { editAddress = it }, label = { Text("Address") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                        if (currentUser?.role == "vet") {
+                            Spacer(Modifier.height(8.dp))
+                            ExposedDropdownMenuBox(
+                                expanded = specializationExpanded,
+                                onExpandedChange = { specializationExpanded = !specializationExpanded }
+                            ) {
+                                OutlinedTextField(
+                                    value = editSpecialization,
+                                    onValueChange = { },
+                                    readOnly = true,
+                                    label = { Text("Veterinary Specialization") },
+                                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = specializationExpanded) },
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedBorderColor = PawGreen,
+                                        focusedLabelColor = PawGreen
+                                    )
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = specializationExpanded,
+                                    onDismissRequest = { specializationExpanded = false }
+                                ) {
+                                    specialties.forEach { specialty ->
+                                        DropdownMenuItem(
+                                            text = { Text(specialty) },
+                                            onClick = {
+                                                editSpecialization = specialty
+                                                specializationExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Spacer(Modifier.height(10.dp))
                         Button(
                             onClick = {
-                                authViewModel.updateProfile(editName, editUsername, editPhone, editAddress, context)
+                                authViewModel.updateProfile(editName, editUsername, editPhone, editAddress, editSpecialization, context)
                                 editingProfile = false
                             },
                             modifier = Modifier.fillMaxWidth(),
@@ -161,7 +255,7 @@ fun SettingsScreen(
 
             // Logout
             Button(
-                onClick = { authViewModel.logout(navController) },
+                onClick = { showLogoutDialog = true },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PawRed)
@@ -171,6 +265,29 @@ fun SettingsScreen(
                 Text(text = "LOGOUT", fontWeight = FontWeight.Bold)
             }
         }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text(text = "Logout Confirmation", fontWeight = FontWeight.Bold) },
+            text = { Text(text = "Are you sure you want to log out of your Paw Health account?") },
+            confirmButton = {
+                Button(
+                    onClick = { 
+                        showLogoutDialog = false
+                        authViewModel.logout(navController) 
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PawRed)
+                ) { Text("LOGOUT", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("CANCEL", color = PawMuted)
+                }
+            },
+            shape = RoundedCornerShape(24.dp)
+        )
     }
 }
 

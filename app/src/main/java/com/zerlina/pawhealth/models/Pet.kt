@@ -12,7 +12,7 @@ data class Pet(
     val gender: String = "",
     val weight: String = "",
     val imageUrl: String = "",
-    val healthStatus: String = "Healthy",
+    val healthStatus: String = "Status pending",
     val notes: String = ""
 ) {
     fun toMap(): Map<String, Any?> {

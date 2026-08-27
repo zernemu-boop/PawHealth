@@ -1,11 +1,13 @@
 package com.zerlina.pawhealth.viewmodels
 
 import android.content.Context
+import android.net.Uri
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.storage.FirebaseStorage
 import com.zerlina.pawhealth.models.User
 import com.zerlina.pawhealth.navigation.ROUT_DASHBOARD
 import com.zerlina.pawhealth.navigation.ROUT_LOGIN
@@ -35,7 +37,8 @@ class AuthViewModel : ViewModel() {
         }
         database.child(uid).get()
             .addOnSuccessListener { snapshot ->
-                _currentUser.value = snapshot.getValue(User::class.java)
+                val user = snapshot.getValue(User::class.java)
+                _currentUser.value = user
             }
             .addOnFailureListener {
                 _currentUser.value = null
@@ -131,6 +134,7 @@ class AuthViewModel : ViewModel() {
         username: String,
         phoneNumber: String,
         address: String,
+        specialization: String = "",
         context: Context
     ) {
         val existing = _currentUser.value ?: return
@@ -138,7 +142,8 @@ class AuthViewModel : ViewModel() {
             fullName = fullName.trim(),
             username = username.trim().removePrefix("@"),
             phoneNumber = phoneNumber.trim(),
-            address = address.trim()
+            address = address.trim(),
+            specialization = specialization.trim()
         )
         database.child(existing.uid).setValue(updated).addOnCompleteListener { task ->
             if (task.isSuccessful) {
@@ -155,6 +160,29 @@ class AuthViewModel : ViewModel() {
         _currentUser.value = null
         navController.navigate(ROUT_LOGIN) {
             popUpTo(0) { inclusive = true }
+        }
+    }
+
+    fun uploadProfileImage(uri: Uri, context: Context) {
+        val uid = auth.currentUser?.uid ?: return
+        _isLoading.value = true
+        val storageRef = FirebaseStorage.getInstance().getReference("profile_images/$uid.jpg")
+        
+        storageRef.putFile(uri).addOnSuccessListener {
+            storageRef.downloadUrl.addOnSuccessListener { downloadUri ->
+                database.child(uid).child("profileImageUrl").setValue(downloadUri.toString())
+                    .addOnCompleteListener { task ->
+                        _isLoading.value = false
+                        if (task.isSuccessful) {
+                            val user = _currentUser.value?.copy(profileImageUrl = downloadUri.toString())
+                            _currentUser.value = user
+                            Toast.makeText(context, "Profile image updated", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+            }
+        }.addOnFailureListener {
+            _isLoading.value = false
+            Toast.makeText(context, "Upload failed: ${it.message}", Toast.LENGTH_SHORT).show()
         }
     }
 }

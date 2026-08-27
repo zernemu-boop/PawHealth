@@ -30,6 +30,11 @@ val PawMuted = Color(0xFF6C817B)
 val PawRed = Color(0xFFD32F2F)
 val PawLightRed = Color(0xFFFFEBEE)
 
+// Surface and Elevation Variants
+val PawSurfaceVariant = Color(0xFFF1F4F2)
+val PawOutline = Color(0xFFD1DCD6)
+val PawInverseSurface = Color(0xFF2E312F)
+
 // Default Material3 colors
 val Purple80 = Color(0xFFD0BCFF)
 val PurpleGrey80 = Color(0xFFCCC2DC)

@@ -43,5 +43,5 @@ fun PetAnimation(
         else -> Modifier.alpha(0.92f + phase * 0.08f)
     }
 
-    SpeciesIcon(species = species, modifier = modifier, fontSize = size.value.sp)
+    SpeciesIcon(species = species, modifier = modifier, size = size)
 }

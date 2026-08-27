@@ -26,21 +26,40 @@ import com.zerlina.pawhealth.ui.screens.pets.PetProfileScreen
 import com.zerlina.pawhealth.ui.screens.pets.PetsScreen
 import com.zerlina.pawhealth.ui.screens.splash.SplashScreen
 import com.zerlina.pawhealth.ui.screens.vaccinations.VaccinationScreen
+import com.zerlina.pawhealth.ui.screens.notification.NotificationScreen
 import com.zerlina.pawhealth.viewmodels.ThemeViewModel
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.zerlina.pawhealth.ui.components.BottomNavigationBar
+import com.zerlina.pawhealth.viewmodels.AuthViewModel
 
 @Composable
 fun AppNavHost(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     startDestination: String = ROUT_SPLASH,
-    themeViewModel: ThemeViewModel
+    themeViewModel: ThemeViewModel,
+    authViewModel: AuthViewModel = viewModel()
 ) {
+    val currentUser by authViewModel.currentUser.collectAsState()
 
-    NavHost(
-        navController = navController,
-        startDestination = startDestination,
-        modifier = modifier
-    ) {
+    Scaffold(
+        bottomBar = {
+            BottomNavigationBar(
+                navController = navController,
+                role = currentUser?.role
+            )
+        }
+    ) { innerPadding ->
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            modifier = modifier.padding(innerPadding)
+        ) {
         composable(ROUT_SPLASH) { SplashScreen(navController) }
         composable(ROUT_ONBOARDING1) { OnboardingScreen1(navController) }
         composable(ROUT_ONBOARDING2) { OnboardingScreen2(navController) }
@@ -136,5 +155,9 @@ fun AppNavHost(
         composable(ROUT_SETTINGS) {
             SettingsScreen(navController = navController, themeViewModel = themeViewModel)
         }
+        composable(ROUT_NOTIFICATIONS) {
+            NotificationScreen(navController = navController)
+        }
     }
+}
 }

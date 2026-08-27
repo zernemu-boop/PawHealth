@@ -1,5 +1,7 @@
 package com.zerlina.pawhealth.ui.screens.pets
 
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,18 +21,23 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
+import coil.compose.AsyncImage
 import com.zerlina.pawhealth.models.Pet
+import com.zerlina.pawhealth.models.Vaccination
+import com.zerlina.pawhealth.models.Appointment
 import com.google.firebase.database.FirebaseDatabase
 import com.zerlina.pawhealth.navigation.ROUT_VACCINATIONS
 import com.zerlina.pawhealth.ui.theme.*
 import com.zerlina.pawhealth.viewmodels.PetViewModel
-
+import com.zerlina.pawhealth.viewmodels.HealthViewModel
+import com.zerlina.pawhealth.viewmodels.AuthViewModel
 import com.zerlina.pawhealth.ui.components.PetAnimation
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,110 +45,238 @@ import com.zerlina.pawhealth.ui.components.PetAnimation
 fun PetProfileScreen(
     petId: String,
     navController: NavController,
-    viewModel: PetViewModel = viewModel()
+    viewModel: PetViewModel = viewModel(),
+    healthViewModel: HealthViewModel = viewModel(),
+    authViewModel: AuthViewModel = viewModel(),
+    appointmentViewModel: com.zerlina.pawhealth.viewmodels.AppointmentViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val currentUser by authViewModel.currentUser.collectAsState()
     val pet by viewModel.selectedPet.collectAsState()
+    val vaccinations by healthViewModel.vaccinations.collectAsState()
+    val appointments by appointmentViewModel.appointments.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     var resolvedOwnerName by remember { mutableStateOf("") }
+    var resolvedOwnerImage by remember { mutableStateOf("") }
+    var resolvedOwnerPhone by remember { mutableStateOf("") }
 
-    LaunchedEffect(pet?.ownerId, pet?.ownerName) {
-        val ownerId = pet?.ownerId.orEmpty()
-        if (pet?.ownerName.isNullOrBlank() && ownerId.isNotBlank()) {
-            FirebaseDatabase.getInstance().getReference("users").child(ownerId).get()
-                .addOnSuccessListener { snapshot ->
-                    resolvedOwnerName = snapshot.getValue(com.zerlina.pawhealth.models.User::class.java)?.fullName.orEmpty()
-                }
-        } else {
-            resolvedOwnerName = pet?.ownerName.orEmpty()
-        }
+    fun refresh() {
+        viewModel.fetchPetById(petId)
+        healthViewModel.fetchVaccinations(petId)
+        appointmentViewModel.fetchAppointments()
     }
 
     LaunchedEffect(petId) {
-        viewModel.fetchPetById(petId)
+        refresh()
     }
+
+    LaunchedEffect(pet?.ownerId, pet?.ownerName) {
+        val ownerId = pet?.ownerId.orEmpty()
+        if (ownerId.isNotBlank()) {
+            FirebaseDatabase.getInstance().getReference("users").child(ownerId).get()
+                .addOnSuccessListener { snapshot ->
+                    val user = snapshot.getValue(com.zerlina.pawhealth.models.User::class.java)
+                    resolvedOwnerName = user?.fullName.orEmpty()
+                    resolvedOwnerImage = user?.profileImageUrl.orEmpty()
+                    resolvedOwnerPhone = user?.phoneNumber.orEmpty()
+                }
+        }
+    }
+
+    val petAppointments = appointments.filter { it.petId == petId || it.petName == pet?.name }
+        .sortedBy { it.date }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(text = "Patient Profile", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground) },
+                title = { Text(text = "Patient Profile", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground) },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onBackground)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+                windowInsets = WindowInsets(0, 0, 0, 0)
             )
         }
     ) { paddingValues ->
-        Box(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
-            if (isLoading && pet == null) {
-                CircularProgressIndicator(modifier = Modifier.align(Alignment.Center), color = PawGreen)
-            } else if (pet != null) {
-                // Compose delegated state remains nullable at the call site, so keep a
-                // stable non-null reference for the rest of this branch.
-                val currentPet = pet!!
+        PullToRefreshBox(
+            isRefreshing = isLoading,
+            onRefresh = { refresh() },
+            modifier = Modifier.fillMaxSize().padding(paddingValues)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                if (pet != null) {
+                    val currentPet = pet!!
 
-                Column(
-                    modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    PremiumPetHeader(currentPet)
-                    
-                    Text(text = "Information", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                    PetDetailCard(currentPet)
-                    
-                    Text(text = "Medical Identity", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                    MedicalIdentityCard(currentPet)
-                    
-                    Text(text = "Responsible Owner", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                    PremiumOwnerLink(currentPet.ownerId, resolvedOwnerName, navController)
-
-                    Text(text = "Health & Records", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-                    PremiumHealthSection(currentPet, navController)
-                    
-                    Spacer(modifier = Modifier.height(24.dp))
-                    
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(
-                            onClick = { navController.navigate("edit_pet/$petId") },
-                            modifier = Modifier.weight(1f).height(54.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PawBlue)
-                        ) {
-                            Icon(imageVector = Icons.Default.Edit, contentDescription = null)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = "EDIT", fontWeight = FontWeight.Bold)
+                    Column(
+                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp)
+                    ) {
+                        PremiumPetHeader(currentPet)
+                        
+                        Text(text = "Information", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        PetDetailCard(currentPet)
+                        
+                        Text(text = "Medical Identity", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        MedicalIdentityCard(currentPet)
+                        
+                        if (currentUser?.role?.lowercase() == "vet") {
+                            Text(text = "Responsible Owner", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            PremiumOwnerLink(currentPet.ownerId, resolvedOwnerName, resolvedOwnerImage, resolvedOwnerPhone, navController)
                         }
+
+                        val nextAppt = petAppointments.firstOrNull { it.status == "Scheduled" || it.status == "Confirmed" }
+                        if (nextAppt != null) {
+                            Text(text = "Next Appointment", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                            NextAppointmentCard(nextAppt)
+                        }
+
+                        Text(text = "Health Overview", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        PetHealthOverviewCard(vaccinations)
+
+                        Text(text = "Quick Actions", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        PetQuickActionsGrid(currentPet, navController)
+                        
+                        Spacer(modifier = Modifier.height(24.dp))
                         
                         Button(
                             onClick = {
                                 viewModel.deletePet(petId, context)
                                 navController.popBackStack()
                             },
-                            modifier = Modifier.weight(1f).height(54.dp),
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
                             shape = RoundedCornerShape(16.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = PawRed)
+                            colors = ButtonDefaults.buttonColors(containerColor = PawRed.copy(alpha = 0.1f), contentColor = PawRed)
                         ) {
                             Icon(imageVector = Icons.Default.Delete, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(text = "DELETE", fontWeight = FontWeight.Bold)
+                            Text(text = "REMOVE PATIENT RECORD", fontWeight = FontWeight.ExtraBold)
                         }
+                        
+                        Spacer(modifier = Modifier.height(30.dp))
                     }
-                    
-                    Spacer(modifier = Modifier.height(30.dp))
-                }
-            } else if (!isLoading) {
-                Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(imageVector = Icons.Default.ErrorOutline, contentDescription = null, tint = PawRed, modifier = Modifier.size(60.dp))
-                    Spacer(modifier = Modifier.height(16.dp))
-                    Text(text = "Patient not found", fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { viewModel.fetchPets() }) {
-                        Text("RETRY", color = PawGreen)
+                } else if (!isLoading) {
+                    Column(modifier = Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(imageVector = Icons.Default.ErrorOutline, contentDescription = null, tint = PawRed, modifier = Modifier.size(60.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(text = "Patient not found", fontWeight = FontWeight.Bold)
+                        Text(text = "Swipe down to try again", fontSize = 12.sp, color = PawMuted)
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun NextAppointmentCard(appt: Appointment) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = PawLightBlue.copy(alpha = 0.4f))
+    ) {
+        Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface), contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.CalendarMonth, null, tint = PawBlue)
+            }
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text(text = "Appointment scheduled", fontSize = 12.sp, color = PawBlue, fontWeight = FontWeight.Bold)
+                Text(text = "${appt.date} • ${appt.time}", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                Text(text = appt.reason, fontSize = 12.sp, color = PawMuted)
+            }
+        }
+    }
+}
+
+@Composable
+fun PetHealthOverviewCard(vaccinations: List<Vaccination>) {
+    val completed = vaccinations.count { it.status == "Administered" }
+    val total = vaccinations.size
+    val nextDue = vaccinations.filter { it.status == "Pending" || it.status == "Overdue" }
+        .minByOrNull { it.dueDate }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = PawLightGreen.copy(alpha = 0.5f))
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.HealthAndSafety, null, tint = PawGreen)
+                Spacer(Modifier.width(8.dp))
+                Text(text = "Vaccination Progress", fontWeight = FontWeight.Bold, color = PawGreen)
+            }
+            Spacer(Modifier.height(8.dp))
+            LinearProgressIndicator(
+                progress = { if (total > 0) completed.toFloat() / total else 0f },
+                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                color = PawGreen,
+                trackColor = Color.White
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(text = "$completed / $total completed", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            
+            if (nextDue != null) {
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = Color.White.copy(alpha = 0.5f))
+                Spacer(Modifier.height(12.dp))
+                Text(text = "Next Due: ${nextDue.name}", fontSize = 12.sp, color = PawMuted)
+                Text(text = nextDue.dueDate, fontWeight = FontWeight.ExtraBold, color = PawAmber)
+            }
+        }
+    }
+}
+
+@Composable
+fun PetQuickActionsGrid(pet: Pet, navController: NavController) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickActionItem(
+                title = "Records",
+                icon = Icons.Default.Description,
+                color = PawGreen,
+                modifier = Modifier.weight(1f)
+            ) { navController.navigate("medical_records/${pet.id}") }
+            QuickActionItem(
+                title = "Vaccines",
+                icon = Icons.Default.Vaccines,
+                color = PawAmber,
+                modifier = Modifier.weight(1f)
+            ) { navController.navigate("vaccinations/${pet.id}") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            QuickActionItem(
+                title = "Visits",
+                icon = Icons.Default.CalendarMonth,
+                color = PawBlue,
+                modifier = Modifier.weight(1f)
+            ) { navController.navigate("appointments") }
+            QuickActionItem(
+                title = "Edit Info",
+                icon = Icons.Default.Edit,
+                color = PawPurple,
+                modifier = Modifier.weight(1f)
+            ) { navController.navigate("edit_pet/${pet.id}") }
+        }
+    }
+}
+
+@Composable
+fun QuickActionItem(title: String, icon: ImageVector, color: Color, modifier: Modifier, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = modifier.height(90.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(2.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, null, tint = color, modifier = Modifier.size(24.dp))
+            Spacer(Modifier.height(6.dp))
+            Text(text = title, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -165,14 +301,6 @@ fun PremiumPetHeader(pet: Pet) {
                 )
                 .padding(26.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(110.dp)
-                    .align(Alignment.TopEnd)
-                    .offset(x = 35.dp, y = (-45).dp)
-                    .background(Color.White.copy(alpha = 0.07f), CircleShape)
-            )
-
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
@@ -216,23 +344,6 @@ fun PremiumPetHeader(pet: Pet) {
                         fontWeight = FontWeight.Medium,
                         color = Color.White.copy(alpha = 0.7f),
                         modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = speciesStyle.label,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 1.2.sp,
-                        color = Color.White
                     )
                 }
             }
@@ -287,70 +398,46 @@ fun MedicalIdentityCard(pet: Pet) {
 }
 
 @Composable
-fun PremiumOwnerLink(ownerId: String, ownerName: String, navController: NavController) {
+fun PremiumOwnerLink(ownerId: String, ownerName: String, profileImageUrl: String = "", phoneNumber: String = "", navController: NavController) {
     val displayName = ownerName.ifBlank { "Owner information unavailable" }
+    val context = LocalContext.current
     
     Card(
-        onClick = { if (ownerId.isNotBlank()) navController.navigate("owner_profile/$ownerId") },
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = PawLightBlue.copy(alpha = 0.3f)),
         elevation = CardDefaults.cardElevation(0.dp)
     ) {
         Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(46.dp).clip(CircleShape).background(PawLightBlue), contentAlignment = Alignment.Center) {
-                Icon(imageVector = Icons.Default.Person, contentDescription = null, tint = PawBlue)
+            Box(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .background(PawLightBlue)
+                    .clickable { if (ownerId.isNotBlank()) navController.navigate("owner_profile/$ownerId") }, 
+                contentAlignment = Alignment.Center
+            ) {
+                if (profileImageUrl.isNotEmpty()) {
+                    AsyncImage(model = profileImageUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    Icon(imageVector = Icons.Default.Person, contentDescription = null, tint = PawBlue)
+                }
             }
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = "Owner", fontSize = 11.sp, color = PawMuted)
                 Text(text = displayName, fontWeight = FontWeight.Bold, color = PawBlue)
             }
-            Icon(imageVector = Icons.Default.ChevronRight, contentDescription = null, tint = PawBlue.copy(alpha = 0.5f))
-        }
-    }
-}
-
-@Composable
-fun PremiumHealthSection(pet: Pet, navController: NavController) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PremiumFeatureLink(
-            title = "Vaccination History",
-            icon = Icons.Default.Vaccines,
-            color = PawAmber,
-            onClick = { navController.navigate("vaccinations/${pet.id}") }
-        )
-        PremiumFeatureLink(
-            title = "Medical Records",
-            icon = Icons.Default.HealthAndSafety,
-            color = PawGreen,
-            onClick = { navController.navigate("medical_records/${pet.id}") }
-        )
-        PremiumFeatureLink(
-            title = "Appointments",
-            icon = Icons.Default.CalendarMonth,
-            color = Color(0xFF7B4FA3),
-            onClick = { navController.navigate("appointments") }
-        )
-    }
-}
-
-@Composable
-fun PremiumFeatureLink(title: String, icon: ImageVector, color: Color, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(2.dp)
-    ) {
-        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(modifier = Modifier.size(44.dp).clip(CircleShape).background(color.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                Icon(imageVector = icon, contentDescription = null, tint = color, modifier = Modifier.size(22.dp))
+            IconButton(onClick = { 
+                if (phoneNumber.isNotBlank()) {
+                    val intent = android.content.Intent(android.content.Intent.ACTION_DIAL, Uri.parse("tel:$phoneNumber"))
+                    context.startActivity(intent)
+                } else {
+                    Toast.makeText(context, "Phone number not available", Toast.LENGTH_SHORT).show()
+                }
+            }) {
+                Icon(Icons.Default.Phone, "Call Owner", tint = PawBlue)
             }
-            Spacer(modifier = Modifier.width(16.dp))
-            Text(text = title, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-            Icon(imageVector = Icons.Default.ChevronRight, contentDescription = null, tint = PawMuted.copy(alpha = 0.5f))
         }
     }
 }

@@ -7,7 +7,9 @@ data class User(
     val email: String = "",
     val role: String = "owner", // "vet" or "owner"
     val phoneNumber: String = "",
-    val address: String = ""
+    val address: String = "",
+    val specialization: String = "",
+    val profileImageUrl: String = ""
 ) {
     fun toMap(): Map<String, Any?> {
         return mapOf(
@@ -17,7 +19,9 @@ data class User(
             "email" to email,
             "role" to role,
             "phoneNumber" to phoneNumber,
-            "address" to address
+            "address" to address,
+            "specialization" to specialization,
+            "profileImageUrl" to profileImageUrl
         )
     }
 }

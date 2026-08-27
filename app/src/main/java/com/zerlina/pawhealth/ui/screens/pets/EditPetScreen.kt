@@ -14,7 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,6 +32,7 @@ import androidx.navigation.NavController
 import coil.compose.AsyncImage
 import com.google.firebase.storage.FirebaseStorage
 import com.zerlina.pawhealth.models.Pet
+import com.zerlina.pawhealth.viewmodels.AuthViewModel
 import com.zerlina.pawhealth.viewmodels.PetViewModel
 import com.zerlina.pawhealth.utils.PetData
 import com.zerlina.pawhealth.ui.theme.*
@@ -41,9 +42,11 @@ import com.zerlina.pawhealth.ui.theme.*
 fun EditPetScreen(
     petId: String,
     navController: NavController,
-    viewModel: PetViewModel = viewModel()
+    viewModel: PetViewModel = viewModel(),
+    authViewModel: AuthViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val currentUser by authViewModel.currentUser.collectAsState()
     val pet by viewModel.selectedPet.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
 
@@ -54,6 +57,7 @@ fun EditPetScreen(
     var age by remember { mutableStateOf("") }
     var weight by remember { mutableStateOf("") }
     var gender by remember { mutableStateOf("") }
+    var healthStatus by remember { mutableStateOf("") }
     var ownerId by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var imageUrl by remember { mutableStateOf("") }
@@ -62,6 +66,7 @@ fun EditPetScreen(
     var speciesExpanded by remember { mutableStateOf(false) }
     var breedExpanded by remember { mutableStateOf(false) }
     var genderExpanded by remember { mutableStateOf(false) }
+    var healthExpanded by remember { mutableStateOf(false) }
 
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     val imagePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -80,6 +85,7 @@ fun EditPetScreen(
             age = it.age
             weight = it.weight
             gender = it.gender
+            healthStatus = it.healthStatus
             ownerId = it.ownerId
             notes = it.notes
             imageUrl = it.imageUrl
@@ -127,7 +133,7 @@ fun EditPetScreen(
                     } else if (imageUrl.isNotBlank()) {
                         AsyncImage(model = imageUrl, contentDescription = null, modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
                     } else {
-                        com.zerlina.pawhealth.ui.components.SpeciesIcon(species = selectedSpecies.ifBlank { "Other" }, fontSize = 42.sp)
+                        com.zerlina.pawhealth.ui.components.SpeciesIcon(species = selectedSpecies.ifBlank { "Other" }, size = 64.dp)
                     }
                 }
 
@@ -235,6 +241,42 @@ fun EditPetScreen(
                     }
                 }
 
+                // Health Status Dropdown (Only for Vets)
+                if (currentUser?.role?.lowercase() == "vet") {
+                    ExposedDropdownMenuBox(
+                        expanded = healthExpanded,
+                        onExpandedChange = { healthExpanded = !healthExpanded }
+                    ) {
+                        OutlinedTextField(
+                            value = healthStatus,
+                            onValueChange = {},
+                            label = { Text("Health Status") },
+                            readOnly = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = healthExpanded) },
+                            modifier = Modifier.fillMaxWidth().menuAnchor(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = PawGreen,
+                                focusedLabelColor = PawGreen
+                            )
+                        )
+                        ExposedDropdownMenu(
+                            expanded = healthExpanded,
+                            onDismissRequest = { healthExpanded = false }
+                        ) {
+                            listOf("Healthy", "Recovering", "Needs attention", "Critical", "Status pending").forEach { status ->
+                                DropdownMenuItem(
+                                    text = { Text(status) },
+                                    onClick = {
+                                        healthStatus = status
+                                        healthExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Health Notes") }, modifier = Modifier.fillMaxWidth(), minLines = 3, shape = RoundedCornerShape(12.dp))
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -249,6 +291,7 @@ fun EditPetScreen(
                             age = age,
                             weight = weight,
                             gender = gender,
+                            healthStatus = healthStatus,
                             notes = notes
                         )
                         

@@ -23,6 +23,9 @@ class HealthViewModel : ViewModel() {
     private val _medicalRecords = MutableStateFlow<List<MedicalRecord>>(emptyList())
     val medicalRecords: StateFlow<List<MedicalRecord>> = _medicalRecords
 
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading
+
     fun addVaccination(vaccination: Vaccination, context: Context) {
         val id = vaccRef.push().key ?: ""
         vaccRef.child(id).setValue(vaccination.copy(id = id)).addOnCompleteListener {
@@ -32,8 +35,10 @@ class HealthViewModel : ViewModel() {
 
 
     fun fetchAllVaccinations() {
+        _isLoading.value = true
         vaccRef.addValueEventListener(object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
+                _isLoading.value = false
                 val list = mutableListOf<Vaccination>()
                 for (s in snapshot.children) {
                     s.getValue(Vaccination::class.java)?.let { list.add(it) }
@@ -41,36 +46,49 @@ class HealthViewModel : ViewModel() {
                 _vaccinations.value = list
             }
 
-            override fun onCancelled(error: DatabaseError) {}
+            override fun onCancelled(error: DatabaseError) {
+                _isLoading.value = false
+            }
         })
     }
 
     fun fetchVaccinations(petId: String) {
+        _isLoading.value = true
         vaccRef.orderByChild("petId").equalTo(petId).addValueEventListener(object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
+                _isLoading.value = false
                 val list = mutableListOf<Vaccination>()
                 for (s in snapshot.children) s.getValue(Vaccination::class.java)?.let { list.add(it) }
                 _vaccinations.value = list
             }
-            override fun onCancelled(error: DatabaseError) {}
+            override fun onCancelled(error: DatabaseError) {
+                _isLoading.value = false
+            }
         })
     }
 
-    fun addMedicalRecord(record: MedicalRecord, context: Context) {
+    fun addMedicalRecord(record: MedicalRecord, context: Context, onComplete: () -> Unit = {}) {
         val id = medicalRef.push().key ?: ""
         medicalRef.child(id).setValue(record.copy(id = id)).addOnCompleteListener {
-            if (it.isSuccessful) Toast.makeText(context, "Medical record added", Toast.LENGTH_SHORT).show()
+            if (it.isSuccessful) {
+                Toast.makeText(context, "Medical record added", Toast.LENGTH_SHORT).show()
+                onComplete()
+            }
         }
     }
 
     fun fetchMedicalRecords(petId: String) {
+        _isLoading.value = true
         medicalRef.orderByChild("petId").equalTo(petId).addValueEventListener(object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
+                _isLoading.value = false
                 val list = mutableListOf<MedicalRecord>()
                 for (s in snapshot.children) s.getValue(MedicalRecord::class.java)?.let { list.add(it) }
                 _medicalRecords.value = list
             }
-            override fun onCancelled(error: DatabaseError) {}
+            override fun onCancelled(error: DatabaseError) {
+                _isLoading.value = false
+            }
         })
     }
 }

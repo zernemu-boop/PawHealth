@@ -20,8 +20,9 @@ private val DarkColorScheme = darkColorScheme(
     onSurface = Color.White,
     primaryContainer = PawDarkGreen,
     onPrimaryContainer = Color.White,
-    surfaceVariant = Color(0xFF2C2C2C),
+    surfaceVariant = PawInverseSurface,
     onSurfaceVariant = Color(0xFFB0B0B0),
+    outline = PawOutline,
     secondaryContainer = PawBlue.copy(alpha = 0.2f),
     tertiaryContainer = PawAmber.copy(alpha = 0.2f)
 )
@@ -39,8 +40,9 @@ private val LightColorScheme = lightColorScheme(
     onSurface = PawText,
     primaryContainer = PawLightGreen,
     onPrimaryContainer = PawDarkGreen,
-    surfaceVariant = PawSoftBackground,
+    surfaceVariant = PawSurfaceVariant,
     onSurfaceVariant = PawMuted,
+    outline = PawOutline,
     secondaryContainer = PawLightBlue,
     tertiaryContainer = PawLightAmber
 )

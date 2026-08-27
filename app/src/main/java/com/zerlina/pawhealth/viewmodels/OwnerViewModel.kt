@@ -16,6 +16,9 @@ class OwnerViewModel : ViewModel() {
     private val _owners = MutableStateFlow<List<User>>(emptyList())
     val owners: StateFlow<List<User>> = _owners
 
+    private val _vets = MutableStateFlow<List<User>>(emptyList())
+    val vets: StateFlow<List<User>> = _vets
+
     private val _isLoading = MutableStateFlow(false)
     val isLoading: StateFlow<Boolean> = _isLoading
 
@@ -35,6 +38,24 @@ class OwnerViewModel : ViewModel() {
                     _owners.value = ownerList
                 }
 
+                override fun onCancelled(error: DatabaseError) {
+                    _isLoading.value = false
+                }
+            })
+    }
+
+    fun fetchVets() {
+        _isLoading.value = true
+        database.orderByChild("role").equalTo("vet")
+            .addValueEventListener(object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    _isLoading.value = false
+                    val list = mutableListOf<User>()
+                    for (s in snapshot.children) {
+                        s.getValue(User::class.java)?.let { list.add(it) }
+                    }
+                    _vets.value = list
+                }
                 override fun onCancelled(error: DatabaseError) {
                     _isLoading.value = false
                 }

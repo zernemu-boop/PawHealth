@@ -12,6 +12,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -87,14 +88,23 @@ fun SplashScreen(navController: NavController) {
     )
 
     Box(
-        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFF4FBF8), Color(0xFFE5F3EE)))),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.background,
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    )
+                )
+            ),
         contentAlignment = Alignment.Center
     ) {
         // BUBBLE BACKGROUND
         com.zerlina.pawhealth.ui.components.BubbleBackground()
         
         // BACKGROUND GLOW
-        Box(modifier = Modifier.size(300.dp).alpha(0.1f).background(PawLightGreen, CircleShape))
+        Box(modifier = Modifier.size(300.dp).alpha(0.1f).background(PawGreen, CircleShape))
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             AnimatedVisibility(visible = showContent, enter = fadeIn(tween(900)) + scaleIn(initialScale = 0.7f, animationSpec = tween(900))) {
@@ -122,14 +132,25 @@ fun SplashScreen(navController: NavController) {
                         }
 
                         // LOGO
-                        Box(modifier = Modifier.size(130.dp).scale(pulse).shadow(15.dp, CircleShape).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.size(130.dp).scale(pulse).shadow(15.dp, CircleShape).background(MaterialTheme.colorScheme.surface, CircleShape), contentAlignment = Alignment.Center) {
                             com.zerlina.pawhealth.ui.components.CollectiveLogo(size = 90.dp)
                         }
                     }
 
                     Spacer(modifier = Modifier.height(24.dp))
-                    Text(text = "PAW HEALTH", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 4.sp, color = PawText)
-                    Text(text = "Caring beyond the clinic", fontSize = 16.sp, color = PawGreen, letterSpacing = 1.sp)
+                    Text(
+                        text = "PAW HEALTH", 
+                        fontSize = 32.sp, 
+                        fontWeight = FontWeight.ExtraBold, 
+                        letterSpacing = 4.sp, 
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Text(
+                        text = "Caring beyond the clinic", 
+                        fontSize = 16.sp, 
+                        color = PawGreen, 
+                        letterSpacing = 1.sp
+                    )
                     
                     Spacer(modifier = Modifier.height(40.dp))
                     
@@ -146,7 +167,7 @@ fun SplashScreen(navController: NavController) {
         Text(
             text = "PAW HEALTH • PET CARE MANAGEMENT",
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp),
-            fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = PawMuted.copy(alpha = 0.6f)
+            fontSize = 9.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
         )
     }
 }

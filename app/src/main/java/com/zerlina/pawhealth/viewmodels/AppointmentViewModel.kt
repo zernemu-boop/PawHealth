@@ -18,6 +18,9 @@ class AppointmentViewModel : ViewModel() {
     private val _appointments = MutableStateFlow<List<Appointment>>(emptyList())
     val appointments: StateFlow<List<Appointment>> = _appointments
 
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading
+
     fun scheduleAppointment(appointment: Appointment, context: Context) {
         val id = database.push().key ?: ""
         database.child(id).setValue(appointment.copy(id = id)).addOnCompleteListener {
@@ -26,6 +29,7 @@ class AppointmentViewModel : ViewModel() {
     }
 
     fun fetchAppointments(ownerId: String? = null) {
+        _isLoading.value = true
         val query = if (ownerId != null) {
             database.orderByChild("ownerId").equalTo(ownerId)
         } else {
@@ -34,15 +38,28 @@ class AppointmentViewModel : ViewModel() {
 
         query.addValueEventListener(object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
+                _isLoading.value = false
                 val list = mutableListOf<Appointment>()
                 for (s in snapshot.children) s.getValue(Appointment::class.java)?.let { list.add(it) }
                 _appointments.value = list
             }
-            override fun onCancelled(error: DatabaseError) {}
+            override fun onCancelled(error: DatabaseError) {
+                _isLoading.value = false
+            }
         })
     }
 
     fun updateStatus(id: String, status: String) {
         database.child(id).child("status").setValue(status)
+    }
+
+    fun updateAppointment(appointment: Appointment, context: Context) {
+        database.child(appointment.id).setValue(appointment).addOnCompleteListener {
+            if (it.isSuccessful) Toast.makeText(context, "Appointment updated", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun deleteAppointment(id: String) {
+        database.child(id).removeValue()
     }
 }

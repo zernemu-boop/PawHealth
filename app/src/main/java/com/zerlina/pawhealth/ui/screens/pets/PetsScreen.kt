@@ -1,13 +1,15 @@
 package com.zerlina.pawhealth.ui.screens.pets
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -21,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import com.zerlina.pawhealth.models.Pet
 import com.zerlina.pawhealth.ui.components.PawEmptyState
 import com.zerlina.pawhealth.ui.components.PawLoadingIndicator
@@ -31,6 +34,7 @@ import com.zerlina.pawhealth.viewmodels.PetViewModel
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PetsScreen(
+    navController: NavController,
     onAddPetClick: () -> Unit = {},
     onPetClick: (String) -> Unit = {},
     viewModel: PetViewModel = viewModel(),
@@ -67,8 +71,8 @@ fun PetsScreen(
                     Text(text = "My Patients", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 },
                 navigationIcon = {
-                    IconButton(onClick = { refresh() }) {
-                        Icon(imageVector = Icons.Default.Refresh, contentDescription = "Refresh")
+                    IconButton(onClick = { navController.popBackStack() }) {
+                        Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
                 actions = {
@@ -160,8 +164,13 @@ fun PetsScreen(
                                 }
                             }
                         } else {
-                            items(items = filteredPets, key = { it.id }) { pet ->
-                                PremiumPetCard(pet = pet, onClick = { onPetClick(pet.id) })
+                            itemsIndexed(filteredPets, key = { _, pet -> pet.id }) { index, pet ->
+                                AnimatedVisibility(
+                                    visible = true,
+                                    enter = fadeIn(tween(400, delayMillis = index * 50)) + slideInVertically(tween(400, delayMillis = index * 50))
+                                ) {
+                                    PremiumPetCard(pet = pet, onClick = { onPetClick(pet.id) })
+                                }
                             }
                         }
 
@@ -264,16 +273,5 @@ fun PremiumPetCard(pet: Pet, onClick: () -> Unit) {
             Spacer(modifier = Modifier.width(7.dp))
             Icon(imageVector = Icons.Default.ChevronRight, contentDescription = null, tint = speciesStyle.accent.copy(alpha = 0.70f), modifier = Modifier.size(21.dp))
         }
-    }
-}
-
-private data class PetHealthStyle(val label: String, val color: Color)
-private fun petHealthStyle(status: String): PetHealthStyle {
-    return when {
-        status.equals("Healthy", true) -> PetHealthStyle("Healthy", PawGreen)
-        status.equals("Recovering", true) -> PetHealthStyle("Recovering", Color(0xFFFF9800))
-        status.equals("Needs attention", true) || status.equals("Critical", true) -> PetHealthStyle(status, PawRed)
-        status.equals("Pending", true) -> PetHealthStyle("Health pending", PawAmber)
-        else -> PetHealthStyle(status.ifBlank { "Status pending" }, PawMuted)
     }
 }

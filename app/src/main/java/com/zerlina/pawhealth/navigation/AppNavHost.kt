@@ -27,6 +27,7 @@ import com.zerlina.pawhealth.ui.screens.pets.PetsScreen
 import com.zerlina.pawhealth.ui.screens.splash.SplashScreen
 import com.zerlina.pawhealth.ui.screens.vaccinations.VaccinationScreen
 import com.zerlina.pawhealth.ui.screens.notification.NotificationScreen
+import com.zerlina.pawhealth.ui.screens.vets.VetTeamScreen
 import com.zerlina.pawhealth.viewmodels.ThemeViewModel
 
 import androidx.compose.foundation.layout.padding
@@ -43,7 +44,7 @@ fun AppNavHost(
     navController: NavHostController = rememberNavController(),
     startDestination: String = ROUT_SPLASH,
     themeViewModel: ThemeViewModel,
-    authViewModel: AuthViewModel = viewModel()
+    authViewModel: AuthViewModel
 ) {
     val currentUser by authViewModel.currentUser.collectAsState()
 
@@ -55,109 +56,237 @@ fun AppNavHost(
             )
         }
     ) { innerPadding ->
+
         NavHost(
             navController = navController,
             startDestination = startDestination,
             modifier = modifier.padding(innerPadding)
         ) {
-        composable(ROUT_SPLASH) { SplashScreen(navController) }
-        composable(ROUT_ONBOARDING1) { OnboardingScreen1(navController) }
-        composable(ROUT_ONBOARDING2) { OnboardingScreen2(navController) }
-        composable(ROUT_LOGIN) { LoginScreen(navController) }
-        composable(ROUT_REGISTER) { RegisterScreen(navController) }
 
-        // Dashboards
-        composable(ROUT_VET_DASHBOARD) { DashboardScreen(navController) }
-        composable(ROUT_OWNER_DASHBOARD) { OwnerDashboardScreen(navController) }
+            composable(ROUT_SPLASH) {
+                SplashScreen(navController)
+            }
 
-        // Pets
-        composable(ROUT_PETS) {
-            PetsScreen(
-                onAddPetClick = { navController.navigate(ROUT_ADD_PET) },
-                onPetClick = { petId -> navController.navigate("pet_profile/$petId") }
-            )
-        }
-        composable(ROUT_ADD_PET) { AddPetScreen(navController) }
-        composable(
-            route = ROUT_ADD_PET_WITH_OWNER,
-            arguments = listOf(navArgument("ownerId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            AddPetScreen(
-                navController = navController,
-                preSelectedOwnerId = backStackEntry.arguments?.getString("ownerId")
-            )
-        }
-        composable(
-            route = ROUT_PET_PROFILE,
-            arguments = listOf(navArgument("petId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            PetProfileScreen(
-                petId = backStackEntry.arguments?.getString("petId") ?: "",
-                navController = navController
-            )
-        }
-        composable(
-            route = ROUT_EDIT_PET,
-            arguments = listOf(navArgument("petId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            EditPetScreen(
-                petId = backStackEntry.arguments?.getString("petId") ?: "",
-                navController = navController
-            )
-        }
+            composable(ROUT_ONBOARDING1) {
+                OnboardingScreen1(navController)
+            }
 
-        // Owners (Vet side)
-        composable(ROUT_OWNERS) {
-            OwnersScreen(
-                onAddOwnerClick = { navController.navigate(ROUT_ADD_OWNER) },
-                onOwnerClick = { ownerId -> navController.navigate("owner_profile/$ownerId") }
-            )
-        }
-        composable(ROUT_ADD_OWNER) { AddOwnerScreen(navController) }
-        composable(
-            route = ROUT_OWNER_PROFILE,
-            arguments = listOf(navArgument("ownerId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            OwnerProfileScreen(
-                ownerId = backStackEntry.arguments?.getString("ownerId") ?: "",
-                navController = navController
-            )
-        }
+            composable(ROUT_ONBOARDING2) {
+                OnboardingScreen2(navController)
+            }
 
-        // Health Records
-        composable(
-            route = ROUT_VACCINATIONS,
-            arguments = listOf(navArgument("petId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            VaccinationScreen(
-                petId = backStackEntry.arguments?.getString("petId") ?: "",
-                navController = navController
-            )
-        }
+            composable(ROUT_LOGIN) {
+                LoginScreen(
+                    navController = navController,
+                    viewModel = authViewModel
+                )
+            }
 
-        composable(
-            route = ROUT_MEDICAL_RECORDS,
-            arguments = listOf(navArgument("petId") { type = NavType.StringType })
-        ) { backStackEntry ->
-            MedicalRecordScreen(
-                petId = backStackEntry.arguments?.getString("petId") ?: "",
-                navController = navController
-            )
-        }
+            composable(ROUT_REGISTER) {
+                RegisterScreen(navController)
+            }
 
-        // Appointments & Settings
-        composable(ROUT_APPOINTMENTS) {
-            AppointmentScreen(navController = navController)
-        }
-        composable(ROUT_SCHEDULE_APPOINTMENT) {
-            AppointmentScreen(navController = navController)
-        }
-        composable(ROUT_SETTINGS) {
-            SettingsScreen(navController = navController, themeViewModel = themeViewModel)
-        }
-        composable(ROUT_NOTIFICATIONS) {
-            NotificationScreen(navController = navController)
+            // -----------------------------
+            // DASHBOARDS
+            // -----------------------------
+
+            composable(ROUT_VET_DASHBOARD) {
+
+                DashboardScreen(
+                    navController = navController,
+                    authViewModel = authViewModel
+                )
+            }
+
+            composable(ROUT_OWNER_DASHBOARD) {
+
+                OwnerDashboardScreen(
+                    navController = navController,
+                    authViewModel = authViewModel
+                )
+            }
+
+            // -----------------------------
+            // PETS
+            // -----------------------------
+
+            composable(ROUT_PETS) {
+
+                PetsScreen(
+                    navController = navController,
+                    onAddPetClick = {
+                        navController.navigate(ROUT_ADD_PET)
+                    },
+                    onPetClick = { petId ->
+                        navController.navigate("pet_profile/$petId")
+                    }
+                )
+            }
+
+            composable(ROUT_ADD_PET) {
+                AddPetScreen(navController)
+            }
+
+            composable(
+                route = ROUT_ADD_PET_WITH_OWNER,
+                arguments = listOf(
+                    navArgument("ownerId") {
+                        type = NavType.StringType
+                    }
+                )
+            ) { backStackEntry ->
+
+                AddPetScreen(
+                    navController = navController,
+                    preSelectedOwnerId =
+                        backStackEntry.arguments?.getString("ownerId")
+                )
+            }
+
+            composable(
+                route = ROUT_PET_PROFILE,
+                arguments = listOf(
+                    navArgument("petId") {
+                        type = NavType.StringType
+                    }
+                )
+            ) { backStackEntry ->
+
+                PetProfileScreen(
+                    petId =
+                        backStackEntry.arguments?.getString("petId")
+                            ?: "",
+                    navController = navController
+                )
+            }
+
+            composable(
+                route = ROUT_EDIT_PET,
+                arguments = listOf(
+                    navArgument("petId") {
+                        type = NavType.StringType
+                    }
+                )
+            ) { backStackEntry ->
+
+                EditPetScreen(
+                    petId =
+                        backStackEntry.arguments?.getString("petId")
+                            ?: "",
+                    navController = navController
+                )
+            }
+
+            // -----------------------------
+            // OWNERS
+            // -----------------------------
+
+            composable(ROUT_OWNERS) {
+
+                OwnersScreen(
+                    navController = navController,
+                    onAddOwnerClick = {
+                        navController.navigate(ROUT_ADD_OWNER)
+                    },
+                    onOwnerClick = { ownerId ->
+                        navController.navigate("owner_profile/$ownerId")
+                    }
+                )
+            }
+
+            composable(ROUT_ADD_OWNER) {
+                AddOwnerScreen(navController)
+            }
+
+            composable(
+                route = ROUT_OWNER_PROFILE,
+                arguments = listOf(
+                    navArgument("ownerId") {
+                        type = NavType.StringType
+                    }
+                )
+            ) { backStackEntry ->
+
+                OwnerProfileScreen(
+                    ownerId =
+                        backStackEntry.arguments?.getString("ownerId")
+                            ?: "",
+                    navController = navController
+                )
+            }
+
+            // -----------------------------
+            // HEALTH
+            // -----------------------------
+
+            composable(
+                route = ROUT_VACCINATIONS,
+                arguments = listOf(
+                    navArgument("petId") {
+                        type = NavType.StringType
+                    }
+                )
+            ) { backStackEntry ->
+
+                VaccinationScreen(
+                    petId =
+                        backStackEntry.arguments?.getString("petId")
+                            ?: "",
+                    navController = navController
+                )
+            }
+
+            composable(
+                route = ROUT_MEDICAL_RECORDS,
+                arguments = listOf(
+                    navArgument("petId") {
+                        type = NavType.StringType
+                    }
+                )
+            ) { backStackEntry ->
+
+                MedicalRecordScreen(
+                    petId =
+                        backStackEntry.arguments?.getString("petId")
+                            ?: "",
+                    navController = navController
+                )
+            }
+
+            // -----------------------------
+            // APPOINTMENTS
+            // -----------------------------
+
+            composable(ROUT_APPOINTMENTS) {
+                AppointmentScreen(navController)
+            }
+
+            composable(ROUT_SCHEDULE_APPOINTMENT) {
+                AppointmentScreen(navController)
+            }
+
+            // -----------------------------
+            // SETTINGS
+            // -----------------------------
+
+            composable(ROUT_SETTINGS) {
+                SettingsScreen(
+                    navController = navController,
+                    themeViewModel = themeViewModel
+                )
+            }
+
+            // -----------------------------
+            // OTHER
+            // -----------------------------
+
+            composable(ROUT_NOTIFICATIONS) {
+                NotificationScreen(navController)
+            }
+
+            composable(ROUT_VET_TEAM) {
+                VetTeamScreen(navController)
+            }
         }
     }
-}
 }

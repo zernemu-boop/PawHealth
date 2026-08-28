@@ -2,10 +2,7 @@ package com.zerlina.pawhealth.ui.screens.pets
 
 import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -14,14 +11,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,8 +24,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
-import com.google.firebase.storage.FirebaseStorage
 import com.zerlina.pawhealth.models.Pet
 import com.zerlina.pawhealth.viewmodels.AuthViewModel
 import com.zerlina.pawhealth.viewmodels.PetViewModel
@@ -59,6 +52,8 @@ fun EditPetScreen(
     var gender by remember { mutableStateOf("") }
     var healthStatus by remember { mutableStateOf("") }
     var ownerId by remember { mutableStateOf("") }
+    var vetName by remember { mutableStateOf("") }
+    var vetIdState by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var imageUrl by remember { mutableStateOf("") }
 
@@ -67,11 +62,6 @@ fun EditPetScreen(
     var breedExpanded by remember { mutableStateOf(false) }
     var genderExpanded by remember { mutableStateOf(false) }
     var healthExpanded by remember { mutableStateOf(false) }
-
-    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
-    val imagePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        selectedImageUri = uri
-    }
 
     LaunchedEffect(petId) {
         viewModel.fetchPetById(petId)
@@ -87,6 +77,8 @@ fun EditPetScreen(
             gender = it.gender
             healthStatus = it.healthStatus
             ownerId = it.ownerId
+            vetName = it.vetName
+            vetIdState = it.vetId
             notes = it.notes
             imageUrl = it.imageUrl
         }
@@ -119,22 +111,15 @@ fun EditPetScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Photo Update
+                // PHOTO PLACEHOLDER
                 Box(
                     modifier = Modifier
                         .size(120.dp)
                         .clip(CircleShape)
-                        .background(PawLightGreen)
-                        .clickable { imagePickerLauncher.launch("image/*") },
+                        .background(PawLightGreen),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (selectedImageUri != null) {
-                        AsyncImage(model = selectedImageUri, contentDescription = null, modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                    } else if (imageUrl.isNotBlank()) {
-                        AsyncImage(model = imageUrl, contentDescription = null, modifier = Modifier.fillMaxSize().clip(CircleShape), contentScale = ContentScale.Crop)
-                    } else {
-                        com.zerlina.pawhealth.ui.components.SpeciesIcon(species = selectedSpecies.ifBlank { "Other" }, size = 64.dp)
-                    }
+                    com.zerlina.pawhealth.ui.components.SpeciesIcon(species = selectedSpecies.ifBlank { "Other" }, size = 64.dp)
                 }
 
                 Text(text = "Update Information", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = PawText)
@@ -292,20 +277,12 @@ fun EditPetScreen(
                             weight = weight,
                             gender = gender,
                             healthStatus = healthStatus,
+                            vetName = vetName,
+                            vetId = vetIdState,
                             notes = notes
                         )
                         
-                        if (selectedImageUri != null) {
-                            updateImageAndSavePet(
-                                uri = selectedImageUri!!,
-                                pet = updatedPet,
-                                viewModel = viewModel,
-                                context = context,
-                                onSuccess = { navController.popBackStack() }
-                            )
-                        } else {
-                            viewModel.updatePet(updatedPet, context) { navController.popBackStack() }
-                        }
+                        viewModel.updatePet(updatedPet, context) { navController.popBackStack() }
                     },
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     shape = RoundedCornerShape(16.dp),
@@ -320,22 +297,5 @@ fun EditPetScreen(
                 }
             }
         }
-    }
-}
-
-private fun updateImageAndSavePet(
-    uri: Uri,
-    pet: Pet,
-    viewModel: PetViewModel,
-    context: android.content.Context,
-    onSuccess: () -> Unit
-) {
-    val storageRef = FirebaseStorage.getInstance().getReference("pet_images/${pet.id}.jpg")
-    storageRef.putFile(uri).addOnSuccessListener {
-        storageRef.downloadUrl.addOnSuccessListener { downloadUri ->
-            viewModel.updatePet(pet.copy(imageUrl = downloadUri.toString()), context, onSuccess)
-        }
-    }.addOnFailureListener {
-        Toast.makeText(context, "Image update failed", Toast.LENGTH_SHORT).show()
     }
 }

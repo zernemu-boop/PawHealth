@@ -9,8 +9,7 @@ const val ROUT_ONBOARDING2 = "onboarding2"
 // Dashboards
 const val ROUT_VET_DASHBOARD = "vet_dashboard"
 const val ROUT_OWNER_DASHBOARD = "owner_dashboard"
-// Backward compatibility for existing code that might use ROUT_DASHBOARD
-const val ROUT_DASHBOARD = "vet_dashboard"
+const val ROUT_VET_TEAM = "vet_team"
 
 // Pets
 const val ROUT_PETS = "pets"

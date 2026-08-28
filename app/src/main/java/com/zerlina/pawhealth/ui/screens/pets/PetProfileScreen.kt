@@ -417,11 +417,7 @@ fun PremiumOwnerLink(ownerId: String, ownerName: String, profileImageUrl: String
                     .clickable { if (ownerId.isNotBlank()) navController.navigate("owner_profile/$ownerId") }, 
                 contentAlignment = Alignment.Center
             ) {
-                if (profileImageUrl.isNotEmpty()) {
-                    AsyncImage(model = profileImageUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    Icon(imageVector = Icons.Default.Person, contentDescription = null, tint = PawBlue)
-                }
+                Icon(imageVector = Icons.Default.Person, contentDescription = null, tint = PawBlue)
             }
             Spacer(modifier = Modifier.width(16.dp))
             Column(modifier = Modifier.weight(1f)) {

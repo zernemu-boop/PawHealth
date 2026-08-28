@@ -1,15 +1,12 @@
 package com.zerlina.pawhealth.viewmodels
 
 import android.content.Context
-import android.net.Uri
 import android.widget.Toast
 import androidx.lifecycle.ViewModel
 import androidx.navigation.NavController
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.storage.FirebaseStorage
 import com.zerlina.pawhealth.models.User
-import com.zerlina.pawhealth.navigation.ROUT_DASHBOARD
 import com.zerlina.pawhealth.navigation.ROUT_LOGIN
 import com.zerlina.pawhealth.navigation.ROUT_OWNER_DASHBOARD
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,7 +112,7 @@ class AuthViewModel : ViewModel() {
             }
             _currentUser.value = user
             when (user.role.lowercase()) {
-                "vet" -> navController.navigate(ROUT_DASHBOARD) { popUpTo(ROUT_LOGIN) { inclusive = true } }
+                "vet" -> navController.navigate(com.zerlina.pawhealth.navigation.ROUT_VET_DASHBOARD) { popUpTo(ROUT_LOGIN) { inclusive = true } }
                 "owner" -> navController.navigate(ROUT_OWNER_DASHBOARD) { popUpTo(ROUT_LOGIN) { inclusive = true } }
                 else -> {
                     Toast.makeText(context, "Unauthorized role", Toast.LENGTH_SHORT).show()
@@ -163,26 +160,13 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun uploadProfileImage(uri: Uri, context: Context) {
+    fun updateAvailability(status: String, context: Context) {
         val uid = auth.currentUser?.uid ?: return
-        _isLoading.value = true
-        val storageRef = FirebaseStorage.getInstance().getReference("profile_images/$uid.jpg")
-        
-        storageRef.putFile(uri).addOnSuccessListener {
-            storageRef.downloadUrl.addOnSuccessListener { downloadUri ->
-                database.child(uid).child("profileImageUrl").setValue(downloadUri.toString())
-                    .addOnCompleteListener { task ->
-                        _isLoading.value = false
-                        if (task.isSuccessful) {
-                            val user = _currentUser.value?.copy(profileImageUrl = downloadUri.toString())
-                            _currentUser.value = user
-                            Toast.makeText(context, "Profile image updated", Toast.LENGTH_SHORT).show()
-                        }
-                    }
+        database.child(uid).child("availability").setValue(status)
+            .addOnSuccessListener {
+                val user = _currentUser.value?.copy(availability = status)
+                _currentUser.value = user
+                Toast.makeText(context, "Status updated to $status", Toast.LENGTH_SHORT).show()
             }
-        }.addOnFailureListener {
-            _isLoading.value = false
-            Toast.makeText(context, "Upload failed: ${it.message}", Toast.LENGTH_SHORT).show()
-        }
     }
 }

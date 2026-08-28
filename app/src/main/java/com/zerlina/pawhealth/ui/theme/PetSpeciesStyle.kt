@@ -24,3 +24,15 @@ fun petSpeciesStyle(species: String): PetSpeciesStyle = when (species.trim().low
     "exotic pet" -> PetSpeciesStyle(PawOrange, PawLightOrange, "EXOTIC")
     else -> PetSpeciesStyle(PawGreen, PawSoftBackground, species.trim().ifBlank { "OTHER" }.uppercase())
 }
+
+data class PetHealthStyle(val label: String, val color: Color)
+
+fun petHealthStyle(status: String): PetHealthStyle {
+    return when {
+        status.equals("Healthy", true) -> PetHealthStyle("Healthy", PawGreen)
+        status.equals("Recovering", true) -> PetHealthStyle("Recovering", Color(0xFFFF9800))
+        status.equals("Needs attention", true) || status.equals("Critical", true) -> PetHealthStyle(status, PawRed)
+        status.equals("Pending", true) || status.equals("Status pending", true) -> PetHealthStyle("Status pending", PawAmber)
+        else -> PetHealthStyle(status.ifBlank { "Status pending" }, PawMuted)
+    }
+}

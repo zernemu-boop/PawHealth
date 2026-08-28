@@ -28,10 +28,14 @@ class AppointmentViewModel : ViewModel() {
         }
     }
 
-    fun fetchAppointments(ownerId: String? = null) {
+    fun fetchAppointments(userId: String? = null, role: String? = "owner") {
         _isLoading.value = true
-        val query = if (ownerId != null) {
-            database.orderByChild("ownerId").equalTo(ownerId)
+        val query = if (userId != null && userId.isNotBlank()) {
+            if (role?.lowercase() == "vet") {
+                database.orderByChild("vetId").equalTo(userId)
+            } else {
+                database.orderByChild("ownerId").equalTo(userId)
+            }
         } else {
             database
         }

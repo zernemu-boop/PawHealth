@@ -2,18 +2,22 @@ package com.zerlina.pawhealth.ui.screens.appointments
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.EventNote
+import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -22,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,6 +41,7 @@ import com.zerlina.pawhealth.viewmodels.AuthViewModel
 import com.zerlina.pawhealth.viewmodels.AppointmentViewModel
 import com.zerlina.pawhealth.viewmodels.OwnerViewModel
 import com.zerlina.pawhealth.viewmodels.PetViewModel
+import java.text.SimpleDateFormat
 import java.util.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,7 +64,7 @@ fun AppointmentScreen(
     var selectedAppointment by remember { mutableStateOf<Appointment?>(null) }
 
     fun refresh() {
-        appointmentViewModel.fetchAppointments(if (currentUser?.role?.lowercase() == "owner") currentUser?.uid else null)
+        appointmentViewModel.fetchAppointments(currentUser?.uid, currentUser?.role)
         if (currentUser?.role?.lowercase() == "owner") {
             ownerViewModel.fetchVets()
         } else {
@@ -71,16 +77,36 @@ fun AppointmentScreen(
         refresh()
     }
 
+    // Grouping Logic
+    val sdf = SimpleDateFormat("yyyy-M-d", Locale.getDefault())
+    val todayStr = sdf.format(Date())
+    
+    val todayAppointments = appointments.filter { it.date == todayStr && it.status != "Completed" && it.status != "Cancelled" }
+    val upcomingAppointments = appointments.filter { 
+        try {
+            val date = sdf.parse(it.date)
+            val today = sdf.parse(todayStr)
+            date != null && date.after(today) && it.status != "Completed" && it.status != "Cancelled"
+        } catch (e: Exception) { false }
+    }
+    val finishedAppointments = appointments.filter { it.status == "Completed" || it.status == "Cancelled" }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(text = "Appointments", fontSize = 20.sp, fontWeight = FontWeight.Bold) },
+                title = { 
+                    Column {
+                        Text(text = "Clinic Visits", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        Text(text = "Manage your health schedule", fontSize = 11.sp, color = PawMuted)
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
                         Icon(imageVector = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 windowInsets = WindowInsets(0, 0, 0, 0)
             )
         },
@@ -99,11 +125,13 @@ fun AppointmentScreen(
             modifier = Modifier.fillMaxSize().padding(paddingValues)
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
+                com.zerlina.pawhealth.ui.components.BubbleBackground()
+
                 if (isLoading && appointments.isEmpty()) {
                     PawLoadingIndicator(message = "Loading visits...")
                 } else if (appointments.isEmpty() && !isLoading) {
                     PawEmptyState(
-                        icon = Icons.AutoMirrored.Filled.EventNote,
+                        icon = Icons.Default.EventNote,
                         title = "No appointments scheduled",
                         description = "Keep track of upcoming clinic visits here.",
                         actionText = "BOOK NOW",
@@ -113,20 +141,71 @@ fun AppointmentScreen(
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        items(appointments) { appt ->
-                            AppointmentCard(
-                                appt = appt,
-                                isVet = currentUser?.role?.lowercase() == "vet",
-                                onStatusChange = { newStatus -> appointmentViewModel.updateStatus(appt.id, newStatus) },
-                                onCancel = { appointmentViewModel.deleteAppointment(appt.id) },
-                                onReschedule = {
-                                    selectedAppointment = appt
-                                    showAddDialog = true
+                        if (todayAppointments.isNotEmpty()) {
+                            item { SectionHeader("Today's Schedule", PawGreen) }
+                            itemsIndexed(todayAppointments) { index, appt ->
+                                AnimatedVisibility(
+                                    visible = true,
+                                    enter = fadeIn(tween(400, delayMillis = index * 50)) + slideInVertically(tween(400, delayMillis = index * 50))
+                                ) {
+                                    AppointmentCardEnhanced(
+                                        appt = appt,
+                                        isVet = currentUser?.role?.lowercase() == "vet",
+                                        onStatusChange = { newStatus -> appointmentViewModel.updateStatus(appt.id, newStatus) },
+                                        onCancel = { appointmentViewModel.deleteAppointment(appt.id) },
+                                        onReschedule = {
+                                            selectedAppointment = appt
+                                            showAddDialog = true
+                                        }
+                                    )
                                 }
-                            )
+                            }
                         }
+
+                        if (upcomingAppointments.isNotEmpty()) {
+                            item { SectionHeader("Upcoming Visits", PawBlue) }
+                            itemsIndexed(upcomingAppointments) { index, appt ->
+                                AnimatedVisibility(
+                                    visible = true,
+                                    enter = fadeIn(tween(400, delayMillis = index * 50)) + slideInVertically(tween(400, delayMillis = index * 50))
+                                ) {
+                                    AppointmentCardEnhanced(
+                                        appt = appt,
+                                        isVet = currentUser?.role?.lowercase() == "vet",
+                                        onStatusChange = { newStatus -> appointmentViewModel.updateStatus(appt.id, newStatus) },
+                                        onCancel = { appointmentViewModel.deleteAppointment(appt.id) },
+                                        onReschedule = {
+                                            selectedAppointment = appt
+                                            showAddDialog = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (finishedAppointments.isNotEmpty()) {
+                            item { SectionHeader("History", PawMuted) }
+                            itemsIndexed(finishedAppointments) { index, appt ->
+                                AnimatedVisibility(
+                                    visible = true,
+                                    enter = fadeIn(tween(400, delayMillis = index * 50)) + slideInVertically(tween(400, delayMillis = index * 50))
+                                ) {
+                                    AppointmentCardEnhanced(
+                                        appt = appt,
+                                        isVet = currentUser?.role?.lowercase() == "vet",
+                                        onStatusChange = { newStatus -> appointmentViewModel.updateStatus(appt.id, newStatus) },
+                                        onCancel = { appointmentViewModel.deleteAppointment(appt.id) },
+                                        onReschedule = {
+                                            selectedAppointment = appt
+                                            showAddDialog = true
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        item { Spacer(Modifier.height(80.dp)) }
                     }
                 }
             }
@@ -167,6 +246,12 @@ fun AppointmentScreen(
                         currentUser?.fullName ?: "Owner"
                     }
 
+                    val resolvedVetId = if (currentUser?.role?.lowercase() == "owner") {
+                        vets.find { "Dr. ${it.fullName.split(" ").firstOrNull()}" == selectedVet }?.uid ?: ""
+                    } else {
+                        currentUser?.uid ?: ""
+                    }
+
                     appointmentViewModel.scheduleAppointment(
                         Appointment(
                             petName = petName,
@@ -177,7 +262,8 @@ fun AppointmentScreen(
                             reason = reason,
                             notes = notes,
                             status = "Scheduled",
-                            vetName = selectedVet
+                            vetName = selectedVet,
+                            vetId = resolvedVetId
                         ),
                         context
                     )
@@ -208,7 +294,16 @@ fun AppointmentScreen(
 }
 
 @Composable
-fun AppointmentCard(
+fun SectionHeader(title: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+        Box(Modifier.size(4.dp, 16.dp).background(color, RoundedCornerShape(2.dp)))
+        Spacer(Modifier.width(8.dp))
+        Text(text = title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = color)
+    }
+}
+
+@Composable
+fun AppointmentCardEnhanced(
     appt: Appointment,
     isVet: Boolean = false,
     onStatusChange: (String) -> Unit = {},
@@ -216,76 +311,108 @@ fun AppointmentCard(
     onReschedule: () -> Unit = {}
 ) {
     var showMenu by remember { mutableStateOf(false) }
+    
+    val reasonIcon = when {
+        appt.reason.contains("Vaccination", true) -> Icons.Default.Vaccines
+        appt.reason.contains("Check-up", true) -> Icons.Default.MedicalServices
+        appt.reason.contains("Injury", true) -> Icons.Default.Healing
+        appt.reason.contains("Emergency", true) -> Icons.Default.Warning
+        else -> Icons.AutoMirrored.Filled.Assignment
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(2.dp)
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(50.dp).clip(CircleShape).background(Color(0xFFEDE5F7)), contentAlignment = Alignment.Center) {
-                    Icon(imageVector = Icons.Default.CalendarToday, contentDescription = null, tint = Color(0xFF7B4FA3), modifier = Modifier.size(24.dp))
+            Row(verticalAlignment = Alignment.Top) {
+                Surface(
+                    color = PawLightBlue.copy(alpha = 0.4f),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.size(54.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(imageVector = reasonIcon, contentDescription = null, tint = PawBlue, modifier = Modifier.size(28.dp))
+                    }
                 }
+                
                 Spacer(modifier = Modifier.width(16.dp))
+                
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = appt.petName, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text(text = "${appt.date} • ${appt.time}", fontSize = 12.sp, color = PawMuted)
+                    Text(text = appt.petName, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface)
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                        Icon(Icons.Default.AccessTime, null, tint = PawMuted, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(text = "${appt.date} • ${appt.time}", fontSize = 12.sp, color = PawMuted)
+                    }
                     if (appt.vetName.isNotBlank()) {
-                        Text(text = appt.vetName, fontSize = 11.sp, color = PawGreen, fontWeight = FontWeight.Bold)
+                        Text(text = appt.vetName, fontSize = 11.sp, color = PawGreen, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
                 
                 Box {
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(Icons.Default.MoreVert, null)
-                    }
+                    IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, null) }
                     DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                        if (isVet) {
-                            DropdownMenuItem(text = { Text("Confirm") }, onClick = { onStatusChange("Confirmed"); showMenu = false })
-                            DropdownMenuItem(text = { Text("Complete") }, onClick = { onStatusChange("Completed"); showMenu = false })
+                        if (isVet && appt.status != "Completed") {
+                            DropdownMenuItem(text = { Text("Complete Visit") }, onClick = { onStatusChange("Completed"); showMenu = false })
+                            DropdownMenuItem(text = { Text("Confirm Appointment") }, onClick = { onStatusChange("Confirmed"); showMenu = false })
                         }
-                        DropdownMenuItem(text = { Text("Reschedule") }, onClick = { onReschedule(); showMenu = false })
-                        DropdownMenuItem(text = { Text("Cancel Visit") }, onClick = { onCancel(); showMenu = false })
+                        if (appt.status != "Completed" && appt.status != "Cancelled") {
+                            DropdownMenuItem(text = { Text("Reschedule") }, onClick = { onReschedule(); showMenu = false })
+                            DropdownMenuItem(text = { Text("Cancel Visit") }, onClick = { onCancel(); showMenu = false }, colors = MenuDefaults.itemColors(textColor = PawRed))
+                        }
+                        if (appt.status == "Completed" || appt.status == "Cancelled") {
+                            DropdownMenuItem(text = { Text("Remove from list") }, onClick = { onCancel(); showMenu = false })
+                        }
                     }
                 }
             }
             
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant, thickness = 0.5.dp)
+            Spacer(modifier = Modifier.height(14.dp))
             
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(text = "Reason: ${appt.reason}", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
-                if (appt.notes.isNotBlank()) {
-                    Text(text = "Notes: ${appt.notes}", fontSize = 12.sp, color = PawMuted, modifier = Modifier.padding(top = 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = "Reason for visit", fontSize = 10.sp, color = PawMuted, fontWeight = FontWeight.Bold)
+                    Text(text = appt.reason, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
+                
+                StatusChip(appt.status)
             }
-            
-            Spacer(modifier = Modifier.height(8.dp))
-            
-            Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(
-                when(appt.status) {
-                    "Confirmed" -> PawLightGreen
-                    "Completed" -> PawLightBlue
-                    "Cancelled" -> PawLightRed
-                    "Rescheduled" -> PawLightAmber
-                    else -> PawLightAmber
-                }
-            ).padding(horizontal = 10.dp, vertical = 6.dp)) {
-                Text(
-                    text = appt.status, 
-                    fontSize = 10.sp, 
-                    fontWeight = FontWeight.ExtraBold, 
-                    color = when(appt.status) {
-                        "Confirmed" -> PawGreen
-                        "Completed" -> PawBlue
-                        "Cancelled" -> PawRed
-                        "Rescheduled" -> PawAmber
-                        else -> PawAmber
+
+            if (appt.notes.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.Top) {
+                        Icon(Icons.AutoMirrored.Filled.Notes, null, tint = PawMuted, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(text = appt.notes, fontSize = 12.sp, color = PawMuted, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
                     }
-                )
+                }
             }
         }
+    }
+}
+
+@Composable
+fun StatusChip(status: String) {
+    val (color, bg) = when(status) {
+        "Confirmed" -> PawGreen to PawLightGreen
+        "Completed" -> PawBlue to PawLightBlue
+        "Cancelled" -> PawRed to PawLightRed
+        "Rescheduled" -> PawAmber to PawLightAmber
+        else -> PawAmber to PawLightAmber
+    }
+    
+    Box(modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(bg).padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text(text = status.uppercase(), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = color, letterSpacing = 0.5.sp)
     }
 }
 
@@ -309,7 +436,6 @@ fun ScheduleAppointmentDialog(
     var customReason by remember { mutableStateOf(if (appointment != null && appointment.reason !in listOf("General Check-up", "Vaccination", "Illness / Sickness", "Injury", "Follow-up Visit", "Surgery Consultation", "Dental Care", "Skin / Allergy Problem", "Emergency")) appointment.reason else "") }
     var notes by remember { mutableStateOf(appointment?.notes ?: "") }
     
-    // Identified user logic
     val identifiedVet = if (currentRole == "vet") {
         val firstName = currentUserFullName.split(" ").firstOrNull() ?: "Doctor"
         "Dr. $firstName"
@@ -338,7 +464,6 @@ fun ScheduleAppointmentDialog(
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 
                 if (currentRole == "vet" && appointment == null) {
-                    // Owner Selection
                     ExposedDropdownMenuBox(expanded = ownerExpanded, onExpandedChange = { ownerExpanded = !ownerExpanded }) {
                         OutlinedTextField(
                             value = selectedOwner?.fullName ?: "Select Owner",
@@ -366,7 +491,6 @@ fun ScheduleAppointmentDialog(
                         }
                     }
 
-                    // Pet Selection (Filtered by Owner)
                     if (selectedOwner != null) {
                         val filteredPets = allPets.filter { it.ownerId == selectedOwner!!.uid }
                         ExposedDropdownMenuBox(expanded = petExpanded, onExpandedChange = { petExpanded = !petExpanded }) {

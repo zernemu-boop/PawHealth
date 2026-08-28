@@ -69,6 +69,8 @@ fun OwnerDashboardScreen(
 
     var showContent by remember { mutableStateOf(false) }
     var showContactVetDialog by remember { mutableStateOf(false) }
+    var showPetSelector by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState()
 
     fun refreshData() {
         currentUser?.uid?.let { uid ->
@@ -108,9 +110,6 @@ fun OwnerDashboardScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { refreshData() }) {
-                        Icon(Icons.Default.Refresh, "Refresh", modifier = Modifier.size(20.dp))
-                    }
                     IconButton(onClick = { navController.navigate("notifications") }) {
                         BadgedBox(badge = { if (unreadNotifications > 0) Badge() }) {
                             Icon(Icons.Default.Notifications, "Notifications", modifier = Modifier.size(20.dp))
@@ -121,16 +120,7 @@ fun OwnerDashboardScreen(
                             modifier = Modifier.size(28.dp).clip(CircleShape).background(PawLightGreen),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (currentUser?.profileImageUrl?.isNotEmpty() == true) {
-                                AsyncImage(
-                                    model = currentUser?.profileImageUrl,
-                                    contentDescription = null,
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                Icon(Icons.Default.Person, "Settings", tint = PawGreen, modifier = Modifier.size(18.dp))
-                            }
+                            Icon(Icons.Default.Person, "Settings", tint = PawGreen, modifier = Modifier.size(18.dp))
                         }
                     }
                 },
@@ -174,7 +164,10 @@ fun OwnerDashboardScreen(
                         item {
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 StatActionCard(title = "Appointments", value = appointments.size.toString(), icon = Icons.Default.CalendarMonth, color = PawPurple, modifier = Modifier.weight(1f)) { navController.navigate("appointments") }
-                                StatActionCard(title = "Vaccinations", value = myVaccines.size.toString(), icon = Icons.Default.Vaccines, color = PawAmber, modifier = Modifier.weight(1f)) { navController.navigate(ROUT_PETS) }
+                                StatActionCard(title = "Vaccinations", value = myVaccines.size.toString(), icon = Icons.Default.Vaccines, color = PawAmber, modifier = Modifier.weight(1f)) { 
+                                    if (pets.isNotEmpty()) showPetSelector = true
+                                    else Toast.makeText(context, "Please register a pet first", Toast.LENGTH_SHORT).show()
+                                }
                             }
                         }
 
@@ -186,12 +179,12 @@ fun OwnerDashboardScreen(
                         }
 
                         if (appointments.isEmpty()) {
-                            item { DashboardEmptyState("No upcoming visits. Stay healthy!") }
-                        } else {
-                            items(appointments.take(2)) { appt ->
-                                OwnerApptCard(appt)
-                            }
+                        item { DashboardEmptyState("No upcoming visits. Stay healthy!") }
+                    } else {
+                        items(appointments.take(2)) { appt ->
+                            OwnerApptCard(appt) { navController.navigate("appointments") }
                         }
+                    }
 
                         item {
                             Text(text = "Vaccinations Due", fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -298,6 +291,72 @@ fun OwnerDashboardScreen(
             confirmButton = { TextButton(onClick = { showContactVetDialog = false }) { Text("CLOSE") } }
         )
     }
+
+    if (showPetSelector) {
+        ModalBottomSheet(
+            onDismissRequest = { showPetSelector = false },
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 32.dp)
+            ) {
+                Text(
+                    text = "Select Pet",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = PawGreen
+                )
+                Text(
+                    text = "Choose a pet to view their vaccination plan",
+                    fontSize = 13.sp,
+                    color = PawMuted,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 20.dp)
+                )
+
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(pets) { pet ->
+                        Card(
+                            onClick = {
+                                showPetSelector = false
+                                navController.navigate("vaccinations/${pet.id}")
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(PawLightGreen),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    com.zerlina.pawhealth.ui.components.SpeciesIcon(species = pet.species, size = 24.dp)
+                                }
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(text = pet.name, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                    Text(text = pet.breed, fontSize = 12.sp, color = PawMuted)
+                                }
+                                Icon(Icons.Default.ChevronRight, null, tint = PawGreen)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -340,8 +399,9 @@ fun StatActionCard(title: String, value: String, icon: ImageVector, color: Color
 }
 
 @Composable
-fun OwnerApptCard(appt: Appointment) {
+fun OwnerApptCard(appt: Appointment, onClick: () -> Unit) {
     Card(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

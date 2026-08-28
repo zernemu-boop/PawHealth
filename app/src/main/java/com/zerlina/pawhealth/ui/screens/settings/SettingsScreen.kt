@@ -18,19 +18,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
 import com.zerlina.pawhealth.ui.theme.*
 import com.zerlina.pawhealth.viewmodels.AuthViewModel
 import com.zerlina.pawhealth.viewmodels.ThemeViewModel
 import androidx.compose.ui.platform.LocalContext
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,39 +37,27 @@ fun SettingsScreen(
 ) {
     val currentUser by authViewModel.currentUser.collectAsState()
     val isDarkMode by themeViewModel.isDarkMode.collectAsState()
+    val isLoading by authViewModel.isLoading.collectAsState()
     val context = LocalContext.current
+    
     var editingProfile by remember { mutableStateOf(false) }
     var editName by remember { mutableStateOf("") }
     var editUsername by remember { mutableStateOf("") }
     var editPhone by remember { mutableStateOf("") }
     var editAddress by remember { mutableStateOf("") }
     var editSpecialization by remember { mutableStateOf("") }
+    
     var specializationExpanded by remember { mutableStateOf(false) }
+    var availabilityExpanded by remember { mutableStateOf(false) }
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     val specialties = listOf(
-        "General Practice",
-        "Internal Medicine",
-        "Surgery",
-        "Dermatology",
-        "Dentistry",
-        "Cardiology",
-        "Neurology",
-        "Ophthalmology",
-        "Emergency & Critical Care",
-        "Exotic Animal Medicine",
-        "Avian Medicine",
-        "Reptile & Amphibian Medicine",
-        "Small Mammal Medicine (Rabbits, Guinea Pigs, Ferrets, etc.)",
-        "Wildlife & Zoological Medicine",
-        "Anesthesiology",
-        "Radiology",
-        "Behavior"
+        "General Practice", "Internal Medicine", "Surgery", "Dermatology", "Dentistry",
+        "Cardiology", "Neurology", "Ophthalmology", "Emergency & Critical Care",
+        "Exotic Animal Medicine", "Avian Medicine", "Reptile & Amphibian Medicine",
+        "Small Mammal Medicine", "Wildlife & Zoological Medicine", "Anesthesiology",
+        "Radiology", "Behavior"
     )
-
-    val imagePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        uri?.let { authViewModel.uploadProfileImage(it, context) }
-    }
 
     LaunchedEffect(currentUser) {
         currentUser?.let {
@@ -118,32 +102,12 @@ fun SettingsScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier
-                                .size(70.dp)
+                                .size(75.dp)
                                 .clip(CircleShape)
-                                .background(PawLightGreen)
-                                .clickable { imagePickerLauncher.launch("image/*") },
+                                .background(PawLightGreen),
                             contentAlignment = Alignment.Center
                         ) {
-                            if (currentUser?.profileImageUrl?.isNotEmpty() == true) {
-                                AsyncImage(
-                                    model = currentUser?.profileImageUrl,
-                                    contentDescription = "Profile Image",
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentScale = ContentScale.Crop
-                                )
-                            } else {
-                                Icon(Icons.Default.Person, null, tint = PawGreen, modifier = Modifier.size(32.dp))
-                            }
-                            
-                            // Edit overlay
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.PhotoCamera, null, tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
+                            Icon(Icons.Default.Person, null, tint = PawGreen, modifier = Modifier.size(32.dp))
                         }
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
@@ -154,7 +118,9 @@ fun SettingsScreen(
                                 Text(currentUser?.role?.uppercase() ?: "OWNER", modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                             }
                         }
-                        TextButton(onClick = { editingProfile = !editingProfile }) {
+                        TextButton(
+                            onClick = { editingProfile = !editingProfile }
+                        ) {
                             Text(if (editingProfile) "CANCEL" else "EDIT", color = PawGreen, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -168,7 +134,55 @@ fun SettingsScreen(
                         OutlinedTextField(editPhone, { editPhone = it }, label = { Text("Phone") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
                         Spacer(Modifier.height(8.dp))
                         OutlinedTextField(editAddress, { editAddress = it }, label = { Text("Address") }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
+                        
                         if (currentUser?.role == "vet") {
+                            Spacer(Modifier.height(16.dp))
+                            Text("Professional Status", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PawGreen)
+                            
+                            // Availability Selection
+                            ExposedDropdownMenuBox(
+                                expanded = availabilityExpanded,
+                                onExpandedChange = { availabilityExpanded = !availabilityExpanded }
+                            ) {
+                                OutlinedTextField(
+                                    value = currentUser?.availability ?: "Available",
+                                    onValueChange = { },
+                                    readOnly = true,
+                                    label = { Text("My Current Status") },
+                                    modifier = Modifier.fillMaxWidth().menuAnchor(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = availabilityExpanded) },
+                                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PawGreen, focusedLabelColor = PawGreen)
+                                )
+                                ExposedDropdownMenu(
+                                    expanded = availabilityExpanded,
+                                    onDismissRequest = { availabilityExpanded = false }
+                                ) {
+                                    listOf("Available", "Busy", "In Surgery", "On Break", "Away").forEach { status ->
+                                        DropdownMenuItem(
+                                            text = { 
+                                                val color = when(status.lowercase()) {
+                                                    "available" -> PawGreen
+                                                    "busy" -> PawRed
+                                                    "in surgery" -> PawBlue
+                                                    "on break" -> PawAmber
+                                                    else -> PawMuted
+                                                }
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(status)
+                                                }
+                                            },
+                                            onClick = {
+                                                authViewModel.updateAvailability(status, context)
+                                                availabilityExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
                             Spacer(Modifier.height(8.dp))
                             ExposedDropdownMenuBox(
                                 expanded = specializationExpanded,
@@ -182,10 +196,7 @@ fun SettingsScreen(
                                     modifier = Modifier.fillMaxWidth().menuAnchor(),
                                     shape = RoundedCornerShape(14.dp),
                                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = specializationExpanded) },
-                                    colors = OutlinedTextFieldDefaults.colors(
-                                        focusedBorderColor = PawGreen,
-                                        focusedLabelColor = PawGreen
-                                    )
+                                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = PawGreen, focusedLabelColor = PawGreen)
                                 )
                                 ExposedDropdownMenu(
                                     expanded = specializationExpanded,
@@ -211,8 +222,15 @@ fun SettingsScreen(
                             },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = PawGreen),
-                            shape = RoundedCornerShape(14.dp)
-                        ) { Text("SAVE PROFILE", fontWeight = FontWeight.Bold) }
+                            shape = RoundedCornerShape(14.dp),
+                            enabled = !isLoading
+                        ) { 
+                            if (isLoading) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("SAVE PROFILE", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }

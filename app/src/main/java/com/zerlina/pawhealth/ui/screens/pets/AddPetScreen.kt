@@ -1,11 +1,7 @@
 package com.zerlina.pawhealth.ui.screens.pets
 
-import android.net.Uri
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,8 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import coil.compose.AsyncImage
-import com.google.firebase.storage.FirebaseStorage
 import com.zerlina.pawhealth.models.Pet
 import com.zerlina.pawhealth.ui.theme.*
 import com.zerlina.pawhealth.viewmodels.PetViewModel
@@ -68,6 +62,7 @@ fun AddPetScreen(
     var selectedOwner by remember { mutableStateOf<com.zerlina.pawhealth.models.User?>(null) }
     var healthStatus by remember { mutableStateOf("Status pending") }
     var vetName by remember { mutableStateOf("") }
+    var selectedVetId by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
 
     // Dropdown states
@@ -88,14 +83,11 @@ fun AddPetScreen(
                 selectedOwner = owners.find { it.uid == preSelectedOwnerId }
             }
             if (currentUser?.role?.equals("vet", true) == true && vetName.isBlank()) {
-                vetName = currentUser?.fullName.orEmpty()
+                val firstName = currentUser?.fullName?.split(" ")?.firstOrNull() ?: "Doctor"
+                vetName = "Dr. $firstName"
+                selectedVetId = currentUser?.uid.orEmpty()
             }
         }
-    }
-
-    var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
-    val imagePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        selectedImageUri = uri
     }
 
     Scaffold(
@@ -121,23 +113,18 @@ fun AddPetScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            // PHOTO SELECTOR (Restored complexity)
+            // PHOTO PLACEHOLDER
             Box(
                 modifier = Modifier
                     .size(140.dp)
                     .clip(RoundedCornerShape(35.dp))
-                    .background(PawLightGreen)
-                    .clickable { imagePickerLauncher.launch("image/*") },
+                    .background(PawLightGreen),
                 contentAlignment = Alignment.Center
             ) {
-                if (selectedImageUri != null) {
-                    AsyncImage(model = selectedImageUri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        SpeciesIcon(species = selectedSpecies.ifBlank { "Other" }, size = 64.dp)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = "Add Photo", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PawGreen)
-                    }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    SpeciesIcon(species = selectedSpecies.ifBlank { "Other" }, size = 64.dp)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(text = "Patient Photo", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PawGreen)
                 }
             }
 
@@ -338,6 +325,7 @@ fun AddPetScreen(
                                     },
                                     onClick = {
                                         vetName = displayName
+                                        selectedVetId = vet.uid
                                         vetExpanded = false
                                     }
                                 )
@@ -422,14 +410,11 @@ fun AddPetScreen(
                         ownerId = selectedOwner!!.uid,
                         ownerName = selectedOwner!!.fullName,
                         vetName = vetName,
+                        vetId = selectedVetId,
                         notes = notes
                     )
 
-                    if (selectedImageUri != null) {
-                        uploadImageAndSavePet(selectedImageUri!!, pet, viewModel, context) { navController.popBackStack() }
-                    } else {
-                        viewModel.addPet(pet, context) { navController.popBackStack() }
-                    }
+                    viewModel.addPet(pet, context) { navController.popBackStack() }
                 },
                 modifier = Modifier.fillMaxWidth().height(60.dp),
                 shape = RoundedCornerShape(20.dp),
@@ -497,15 +482,4 @@ fun PremiumTextField(
             focusedLabelColor = PawGreen
         )
     )
-}
-
-private fun uploadImageAndSavePet(uri: Uri, pet: Pet, viewModel: PetViewModel, context: android.content.Context, onSuccess: () -> Unit) {
-    val storageRef = FirebaseStorage.getInstance().getReference("pet_images/${System.currentTimeMillis()}.jpg")
-    storageRef.putFile(uri).addOnSuccessListener {
-        storageRef.downloadUrl.addOnSuccessListener { dUri ->
-            viewModel.addPet(pet.copy(imageUrl = dUri.toString()), context, onSuccess)
-        }
-    }.addOnFailureListener {
-        Toast.makeText(context, "Upload failed", Toast.LENGTH_SHORT).show()
-    }
 }
